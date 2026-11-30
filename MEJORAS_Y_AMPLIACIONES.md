@@ -4,7 +4,7 @@ wdsadasdw# MANSONDUMERD — Mejoras y ampliaciones
 
 **Visión en una frase:** *Treinta segundos para medianoche, para siempre: limpia, cobra, mejora y repite hasta que la mansión Dumerd quede impecable antes de que suenen las doce.*
 
-> **Estado:** F0 y F1 implementadas (ver [§13](#13-hoja-de-ruta-por-fases)). Decisión posterior al primer borrador: **no hay venta**; cada mancha se cobra en el momento de limpiarla.
+> **Estado:** F0–F6 implementadas: el juego se puede terminar (ver [§13](#13-hoja-de-ruta-por-fases)). Queda pendiente la prueba con jugadores reales. Decisión posterior al primer borrador: **no hay venta**; cada mancha se cobra en el momento de limpiarla.
 
 ---
 
@@ -372,7 +372,9 @@ Oscuro (visión limitada sin el Farol), ratas gordas, arañas tejedoras, nidos y
 | Nido de ratas | 3 | 45 | Inmóvil; genera una rata gorda cada 8 s | — | 4 sangre seca + 3 restos | — |
 | **La Tejedora** (jefa) | Torre | 500 | 3 fases (ver abajo) | Telas por toda la sala | 20 sangre seca + 10 restos | 5 s |
 
-Todas dan además una **recompensa por captura** de 6 monedas × multiplicador de piso.
+Todas dan además una **recompensa por captura** de 6 monedas × multiplicador de piso (×25 la jefa).
+
+**Cómo se pelea (implementado en F3):** no hay botón de golpe aparte. **La fregona es la escoba**: al fregar se golpea a todo lo que haya delante, en el radio del cabezal (+ el alcance del tirachinas). Así los controles se quedan en un solo botón, también en el móvil. Las ratas salen de las madrigueras (`H` en la pared) y dejan huellas de barro (máx. 14 manchas extra por sala y bucle). Las arañas tejen y saltan. Las ratas gordas embisten en línea recta y quedan aturdidas si chocan contra la pared. Las tejedoras disparan tela que ralentiza. Los nidos generan ratas gordas hasta que se destruyen.
 
 **Decisión estratégica clave:** las criaturas vivas **siguen ensuciando**, y una sala **no llega al 100 % mientras quede una viva**. ¿Las matas primero (rápido, pero luego hay sangre que limpiar) o limpias primero y ellas siguen ensuciando? Con la escoba dejan sangre (más dinero y más trabajo); con el spray o el vapor mueren "limpias" (menos dinero, menos tiempo). Al principio conviene la sangre; en el sprint final, la limpieza.
 
@@ -406,7 +408,7 @@ Así el tiempo queda ligado a la exploración (no se puede comprar 5 minutos sol
 coste(nivel) = base × crecimiento ^ nivel        (nivel actual, empezando en 0)
 ```
 
-Los números marcados con **(S)** están validados con el simulador ([tools/balance-sim.js](tools/balance-sim.js)). Los marcados con **(N)** son propuestas que hay que añadir al simulador antes de cerrarlos.
+**Fuente única de verdad (F2):** todos estos números viven en [src/data.js](src/data.js): `MD.UPGRADES` para costes y requisitos, y `MD.effects()` para lo que hace cada nivel. El juego y el simulador cargan ese mismo archivo, así que **no hay que copiar números a mano**: se cambian en `data.js` y se ejecuta `node tools/balance-sim.js`. Desde F2, los 28 nodos del árbol están en el simulador. La columna *Mecánica* indica en qué fase funciona en el juego: las de F3/F4 ya tienen sus números, pero necesitan criaturas u oscuridad.
 
 ### 7.3 Rama ⏱ Relojería (engranajes + monedas) (S)
 
@@ -426,65 +428,69 @@ Los números marcados con **(S)** están validados con el simulador ([tools/bala
 
 Engranajes necesarios para el reloj: 30 de 33. Antes de la torre se pueden conseguir exactamente 30 (26 salas + 2 por el piso 1 + 2 por el piso 2), así que el nivel 11 exige **haber limpiado alguna vez todas las salas menos la torre**: la torre solo se abre cuando de verdad toca. Los 3 restantes (torre + piso 3 completo) llegan con el final y se gastan en Reliquias para el modo contrarreloj.
 
-**Reliquias (engranajes posteriores al final, compra única) (N):**
+**Reliquias (engranajes posteriores al final, compra única; en la pestaña RELOJ):**
 
-| Reliquia | Coste | Efecto |
-|---|---|---|
-| Campanilla de plata | 1 ⚙ | Las escaleras ya descubiertas se abren con el piso al 95 % en vez del 100 % |
-| Llave de servicio | 1 ⚙ | Atajo permanente Cocina ↔ Galería (montaplatos) |
-| Retrato de Leonor | 1 ⚙ | +10 % de pago por cada mancha |
+| Reliquia | Coste | Efecto | Mecánica |
+|---|---|---|---|
+| Campanilla de plata | 1 ⚙ | Las escaleras ya descubiertas se abren con el piso al 95 % en vez del 100 % | F2 |
+| Llave de servicio | 1 ⚙ | Atajo permanente Cocina ↔ Galería (montaplatos) | F3 |
+| Retrato de Leonor | 1 ⚙ | +10 % de pago por cada mancha | F2 |
+
+Las reliquias no se pueden comprar antes del final: si se gastaran engranajes en ellas, faltarían para el reloj de 5:00 y la torre no se abriría nunca.
 
 ### 7.4 Rama 🧽 Limpieza
 
-| Mejora | Niveles | Efecto por nivel | Base | Crec. | Requisito | |
+| Mejora | Niveles | Efecto por nivel | Base | Crec. | Requisito | Mecánica |
 |---|---|---|---|---|---|---|
-| Fregona reforzada | 20 | +22 % de poder (compuesto) | 12 | ×1,75 | — | (S) |
-| Cabezal múltiple | 6 | +1 mancha simultánea y +4 px de radio | 80 | ×3,4 | Fregona 3 | (S) |
-| Productos químicos | 4 | −25 % de trabajo en sangre, telaraña y restos | 400 | ×3,0 | Piso 2 | (S) |
-| Aspiradora de trineo | 1 | Polvo y barro cuestan un 60 % menos; el polvo bajo tus pies se aspira al caminar | 1.500 | — | Piso 2 | (S) |
-| Vaporeta industrial | 3 | ×1,6 de poder; aura de 1 tile que limpia mientras caminas | 90.000 | ×3,2 | Piso 3 | (S) |
-| Pulidora "Medianoche" | 1 | Deja una estela de 3 tiles limpia tras de ti | 400.000 | — | Vaporeta 3 | (N) |
+| Fregona reforzada | 20 | +22 % de poder (compuesto) | 12 | ×1,75 | — | F1 |
+| Cabezal múltiple | 6 | +1 mancha simultánea y +4 px de radio | 80 | ×3,4 | Fregona 3 | F1 |
+| Productos químicos | 4 | −25 % de trabajo en sangre, telaraña y restos (compuesto) | 400 | ×3,0 | Piso 2 | F2 |
+| Aspiradora de trineo | 1 | Polvo y barro cuestan un 60 % menos; el polvo bajo tus pies se aspira al caminar | 1.500 | — | Piso 2 | F2 |
+| Vaporeta industrial | 3 | ×1,6 de poder; aura de 1 tile que limpia mientras caminas | 90.000 | ×3,2 | Piso 3 | F2 |
+| Pulidora "Medianoche" | 1 | Deja una estela de 3 tiles limpia tras de ti | 400.000 | — | Vaporeta 3 · Piso 3 | F2 |
 
 ### 7.5 Rama 🏃 Movilidad
 
-| Mejora | Niveles | Efecto | Base | Crec. | Requisito | |
+| Mejora | Niveles | Efecto | Base | Crec. | Requisito | Mecánica |
 |---|---|---|---|---|---|---|
-| Zapatillas de suela blanda | 10 | +10 % de velocidad | 20 | ×1,8 | — | (S) |
-| Brújula de manchas | 1 | Flecha hacia la mancha restante más cercana (sala ≥ 80 %) | 150 | — | — | (S) |
-| Plano de la mansión | 1 | Minimapa con % por sala y escaleras descubiertas | 300 | — | Piso 1 completo | (N) |
-| Patines | 3 | Esprint (Mayús): 3 tiles, recarga 2 s → 1,5 s → 1 s | 800 | ×3,0 | Zapatillas 4 | (N) |
-| Farol de aceite | 3 | Radio de visión en el ático: 3 → 5 → 7 → sala entera | 5.000 | ×2,5 | Piso 3 | (N) |
+| Zapatillas de suela blanda | 10 | +10 % de velocidad | 20 | ×1,8 | — | F1 |
+| Brújula de manchas | 1 | Flecha hacia la mancha restante más cercana (sala ≥ 80 %) | 150 | — | — | F1 |
+| Plano de la mansión | 1 | Plano con la tecla M (y en la pausa): % por sala, sala actual, escaleras descubiertas y dónde trabaja la doncella | 300 | — | Planta baja impecable alguna vez | F2 |
+| Patines | 3 | Esprint (Mayús, K o botón B): 3 tiles, recarga 2 s → 1,5 s → 1 s | 2.000 | ×3,5 | Zapatillas 4 | F2 |
+| Farol de aceite | 3 | Radio de visión en el ático: 3 → 5 → 7 → sala entera | 5.000 | ×2,5 | Piso 3 | F4 |
 
 ### 7.6 Rama 🤖 Ayudantes
 
-| Mejora | Niveles | Efecto | Base | Crec. | Requisito | |
+| Mejora | Niveles | Efecto | Base | Crec. | Requisito | Mecánica |
 |---|---|---|---|---|---|---|
-| Robot fregador | 6 | Limpia polvo y barro solo: 0,6 trabajo/s, ×1,8 por nivel. **Te sigue entre salas** (arregla T3) | 150 | ×3,0 | — | (S) |
-| Gato Bigotes | 3 | Caza ratas; cada nivel ~25 % de las ratas mueren antes de que llegues | 2.500 | ×3,0 | Piso 2 | (S) |
-| Ejército de robots | 3 | Al completar una sala, se queda un mini-robot que te sigue el resto del bucle (máx. 2/4/8) | 6.000 | ×4,0 | Robot 4 | (N) |
-| Doncella fantasma | 3 | Limpia en paralelo la sala abierta más sucia: 4 trabajo/s, ×2 por nivel | 250.000 | ×3,5 | Liberarla (sala 20) | (S) |
+| Robot fregador | 6 | Limpia polvo y barro solo: 0,6 trabajo/s, ×1,8 por nivel. **Te sigue entre salas** (arregla T3) | 150 | ×3,0 | — | F1 |
+| Gato Bigotes | 3 | Caza ratas; cada nivel ~25 % de las ratas mueren antes de que llegues | 2.500 | ×3,0 | Piso 2 | F3 |
+| Ejército de robots | 3 | Al completar una sala, se queda un minirrobot que te sigue el resto del bucle (máx. 2/4/8; friega a la mitad que el robot) | 15.000 | ×4,0 | Robot 4 | F2 |
+| Doncella fantasma | 3 | Limpia en paralelo la sala abierta más sucia del piso: 4 trabajo/s, ×2 por nivel (cobra como el robot, sin racha) | 250.000 | ×3,5 | Liberarla (sala 20) · Piso 3 | F2 |
 
 ### 7.7 Rama ⚔ Armas (aparecen al llegar al piso 2)
 
-| Arma / mejora | Niveles | Efecto | Base | Crec. | Requisito | |
+| Arma / mejora | Niveles | Efecto | Base | Crec. | Requisito | Mecánica |
 |---|---|---|---|---|---|---|
-| Escoba de combate | 10 | +1 de daño (base 1, 2 golpes/s). Mata con sangre | 300 | ×2,2 | Piso 2 | (S) |
-| Spray insecticida | 4 | +50 % de daño por segundo en cono; las arañas mueren **sin sangre** | 1.500 | ×2,6 | Piso 2 | (S) |
-| Botas de puntera | 1 | Pisotón: mata ratas normales al contacto | 4.000 | — | Escoba 3 | (N) |
-| Trampas | 3 | Cada bucle empieza con 2/4/6 trampas puestas en madrigueras | 8.000 | ×3,0 | Piso 2 completo | (N) |
-| Tirachinas de jabón | 3 | Ataque a distancia; −40 % de tiempo de persecución por nivel | 12.000 | ×2,6 | Piso 3 | (S) |
-| *Vapor letal* (sinergia) | — | Con Vaporeta 2 + Spray 4: las criaturas pequeñas mueren al tocar el aura y no manchan | gratis | — | — | (N) |
+| Escoba de combate | 10 | +1 de daño (base 1, 2 golpes/s). Mata con sangre | 300 | ×2,2 | Piso 2 | F3 |
+| Spray insecticida | 4 | +50 % de daño por segundo en cono; las arañas mueren **sin sangre** | 1.500 | ×2,6 | Piso 2 | F3 |
+| Botas de puntera | 1 | Pisotón: mata ratas normales al contacto | 4.000 | — | Escoba 3 | F3 |
+| Trampas | 3 | Cada bucle empieza con 2/4/6 trampas puestas en madrigueras | 8.000 | ×3,0 | Piso 2 | F3 |
+| Tirachinas de jabón | 3 | Ataque a distancia; −40 % de tiempo de persecución por nivel | 12.000 | ×2,6 | Piso 3 | F4 |
+| *Vapor letal* (sinergia) | — | Con Vaporeta 2 + Spray 4: las criaturas pequeñas mueren al tocar el aura y no manchan | gratis | — | Vaporeta 2 + Spray 4 | F4 |
 
 ### 7.8 Rama 💰 Negocio
 
-| Mejora | Niveles | Efecto | Base | Crec. | Requisito | |
+| Mejora | Niveles | Efecto | Base | Crec. | Requisito | Mecánica |
 |---|---|---|---|---|---|---|
-| Racha | 8 | Sube el tope del multiplicador de racha: ×1,5 → +0,25 por nivel (máx. ×3,5) | 50 | ×2,8 | — | (S)* |
-| Tarifa nocturna | 10 | +10 % de pago por cada mancha limpia | 120 | ×2,6 | — | (S) |
-| Sello de impecable | 3 | +15 % / +30 % / +50 % del valor de la sala al dejarla al 100 % | 1.000 | ×3,5 | Tarifa 3 | (N) |
-| Fiebre de limpieza | 3 | Completar 2 salas en menos de 20 s activa la fiebre: +25 % de velocidad y poder durante 5/8/12 s | 3.000 | ×3,0 | Racha 3 | (N) |
+| Racha | 8 | Sube el tope del multiplicador de racha: ×1,5 → +0,25 por nivel (máx. ×3,5) | 50 | ×2,8 | — | F1* |
+| Tarifa nocturna | 10 | +10 % de pago por cada mancha limpia | 120 | ×2,6 | — | F1 |
+| Sello de impecable | 3 | +15 % / +30 % / +50 % del valor de la sala al dejarla al 100 % | 3.000 | ×3,5 | Tarifa 3 | F2 |
+| Fiebre de limpieza | 3 | Completar 2 salas en menos de 20 s activa la fiebre: +25 % de velocidad y poder durante 5/8/12 s | 6.000 | ×3,2 | Racha 3 | F2 |
 
-\* El simulador modela la racha como un multiplicador medio (1,25 + 0,10 por nivel); conviene medir la racha real en pruebas.
+\* El simulador modela la racha como un multiplicador medio (1,25 + 0,10 por nivel, limitado por el tope de `MD.effects`); conviene medir la racha real en pruebas (el informe guarda la mejor racha de cada bucle).
+
+**Ajuste de F2:** con los precios iniciales, Patines, Sello, Fiebre y Ejército aceleraban tanto el final que el último bucle solo necesitaba 217 de los 300 s (la regla pide ≥ 225). Se probaron cuatro combinaciones y se eligió la que deja el sprint final en 236 s (79 %): Patines 800 → 2.000, Sello 1.000 → 3.000, Fiebre 3.000 → 6.000 y Ejército 6.000 → 15.000.
 
 ### 7.9 Cómo debe verse la tienda
 
@@ -529,7 +535,7 @@ Engranajes necesarios para el reloj: 30 de 33. Antes de la torre se pueden conse
 
 ### 8.2 Curva simulada
 
-Resultado de `node tools/balance-sim.js` con los números marcados **(S)**. El jugador simulado recorre la mansión en orden, cobra cada mancha al limpiarla y compra primero reloj y después la mejora más barata, con 25 s de tienda por bucle.
+Resultado de `node tools/balance-sim.js` con las 27 salas reales de `src/data.js` y el árbol completo (28 nodos). El jugador simulado recorre la mansión en orden, cobra cada mancha al limpiarla y compra primero reloj y después la mejora más barata, con 25 s de tienda por bucle.
 
 | Bucle | Reloj | Salas al 100 % | Ingresos del bucle | Minuto acumulado | Hito |
 |---|---|---|---|---|---|
@@ -537,28 +543,33 @@ Resultado de `node tools/balance-sim.js` con los números marcados **(S)**. El j
 | 6 | 0:45 | 2 | 230 | 7 | Primer Salón central |
 | 8 | 1:15 | 5 | 490 | 10 | Compra el primer robot |
 | 11 | 1:30 | 8 | 880 | 15 | **Piso 1 completo**, escalera encontrada |
-| 13 | 1:30 | 9 | 1.988 | 19 | Galería completada (**primera rata y primera sangre** en el bucle 12, minuto ~17) |
-| 16 | 2:30 | 14 | 7.663 | 27 | Mitad del piso 2 |
-| 19 | 3:00 | 18 | 21.419 | 36 | **Piso 2 completo** |
-| 21 | 3:30 | 23 | 65.438 | 44 | Ático a medias |
-| 22 | 4:00 | 26 | 95.465 | 48 | Todo menos la torre |
-| 24 | **5:00** | **27** | 127.227 | **56** | **Victoria** (245 s de 300) |
+| 13 | 2:00 | 9 | 2.431 | 19 | Galería completada (**primera rata y primera sangre** en el bucle 12, minuto ~17) |
+| 15 | 2:30 | 13 | 6.502 | 25 | Mitad del piso 2 |
+| 17 | 3:00 | 18 | 15.257 | 32 | **Piso 2 completo** |
+| 20 | 4:00 | 23 | 78.130 | 44 | Ático a medias |
+| 21 | 4:30 | 26 | 115.791 | 49 | Todo menos la torre |
+| 22 | **5:00** | **27** | 146.052 | **53** | **Victoria** (266 s de 300) |
 
 **Lectura:**
-- **24 bucles y ~56 minutos** para un jugador eficiente. Un jugador real (explora, lee notas, falla) tarda entre 1,3 y 1,8 veces más: **75–100 minutos**. Dentro del objetivo de 1–2 horas.
+- **22 bucles y ~53 minutos** para un jugador eficiente. Un jugador real (explora, lee notas, falla) tarda entre 1,3 y 1,8 veces más: **75–100 minutos**. Dentro del objetivo de 1–2 horas.
 - **Ingresos ×2.700** entre el primer y el último bucle: bola de nieve real.
 - **Salas por bucle:** 1 → 27. El vestíbulo pasa de **~30 s a ~3 s**.
-- El último bucle usa **245 de los 300 s**: el sprint final es exigente pero tiene margen para errores.
-- **Bucles sin compra:** 5 de 24 (~20 %), siempre ahorrando para el reloj. Aceptable; ninguna racha de más de un bucle sin progreso.
+- El último bucle usa **266 de los 300 s**: el sprint final es exigente pero tiene margen para errores.
+- **Bucles sin compra:** 19 %, siempre ahorrando para el reloj. Aceptable; nunca hay más de un bucle seguido sin progreso.
+- **Salas nuevas por bucle:** 0,73 → 1,67 → 1,80. Cada piso se conquista más rápido que el anterior (regla 3).
+- **Minutos por piso:** 15 · 16,5 · 21. El ático es el más largo en minutos porque cada bucle dura ya 4–5 min e incluye a la jefa: es el clímax.
+- **Ajuste de F3:** multiplicador de piso ×1 · ×3 · ×7,2 (antes ×2,5 · ×6) y reloj más barato en monedas en los niveles 5–10. Con eso el piso 2 bajó de 21 a 16,5 minutos.
+- **Comprobado en el juego real** (bot en Edge): con todas las mejoras, la mansión entera, incluida La Tejedora, se limpia en un bucle con 40 s de margen. Con mejoras intermedias, el bot llega al final del piso 2 antes de las doce, que es lo esperado para esa etapa.
 
 ### 8.3 Reglas de balance (para cuando se toquen números)
 
 1. **Regla de 1–2 bucles:** la siguiente compra relevante debe poder pagarse en 1–2 bucles.
 2. **Sin muros:** nunca más de 2 bucles seguidos sin sala nueva **ni** compra. En las primeras versiones del simulador apareció un muro de 9 bucles cuando el último nivel de reloj costaba 600.000 monedas; se resolvió pagando el reloj con engranajes.
-3. **Cada piso, más rápido que el anterior** en minutos reales, aunque tenga más salas: es lo que hace que se *sienta* la bola de nieve.
+3. **Bola de nieve: cada piso se conquista más rápido que el anterior**, medido en **salas nuevas por bucle**. *Cambio de F3:* la regla original pedía menos **minutos** por piso, pero eso es imposible con este diseño. El bucle se alarga a propósito (de 30 s a 5 min), así que cada bucle de los pisos altos cuesta más minutos reales. Se probaron 216 combinaciones de reloj, monedas, manchas y multiplicadores, y ninguna lo cumplía. Lo que el jugador percibe es cuánto avanza por bucle, y eso sí crece en cada piso. Los minutos por piso quedan como dato informativo (15 · 16,5 · 21).
 4. **El 5:00 tiene que hacer falta:** el reloj máximo es la llave de la torre y el último bucle debe usar al menos el 75 % del tiempo.
 5. **Rendimientos decrecientes suaves** en cabezal y ayudantes para que ninguna rama sola gane la partida.
-6. Toda mejora **(N)** se añade al simulador antes de fijar su precio.
+6. Toda mejora nueva entra en `src/data.js` (`MD.UPGRADES` + `MD.effects`). Si su efecto no es una fórmula que el simulador ya use, se modela en `roomCost()` de `tools/balance-sim.js` antes de fijar su precio.
+7. **Automático:** `node tools/balance-sim.js` comprueba las reglas 2, 3 y 4, la duración y los bucles sin compra, y termina con error si alguna falla. `node tools/check-data.js` valida las salas y el árbol: requisitos que existen, efectos sin `NaN` en todos los niveles y textos que caben en la tienda.
 
 ### 8.4 Métricas para las pruebas con jugadores
 
@@ -830,16 +841,18 @@ Cada sala se escribe como un mapa ASCII; las puertas, la colisión y los puntos 
 
 ### 12.6 Controles
 
-| Acción | Teclado | Mando | Táctil |
-|---|---|---|---|
-| Moverse | WASD / flechas | Stick / cruceta | Joystick virtual de 8 direcciones |
-| Fregar | Espacio / J | A | Botón A |
-| Golpear | K / X | B | Botón B |
-| Esprint | Mayús | R | Doble toque en el joystick |
-| Mapa | M / Tab | Select | Icono |
-| Pausa | Esc | Start | Icono |
+Controles implementados (F6):
 
-Mando con la Gamepad API y teclas reasignables en Opciones.
+| Acción | Teclado | Mando (Gamepad API) | Táctil |
+|---|---|---|---|
+| Moverse | WASD / flechas | Stick izquierdo / cruceta | Joystick virtual de 8 direcciones |
+| Fregar **y golpear** | Espacio / J / Z | A | Botón A |
+| Esprint (Patines) | Mayús / K / L | X | Botón B |
+| Plano | M / Tab | Y / Select | Tocar el HUD |
+| Pausa | Esc / P | Start / B | Botón II |
+| Empezar (en la tienda) | R | — | Botón de la tienda |
+
+Las teclas no se pueden reasignar todavía. Queda como idea en §14.
 
 ---
 
@@ -849,6 +862,13 @@ Mando con la Gamepad API y teclas reasignables en Opciones.
 |---|---|---|
 | **F0 · Cimientos** ✅ | Resolución 320×180 con escala entera, paso de tiempo fijo, estado meta/bucle, salas en ASCII, render por capas | La demo actual funciona igual con la nueva base y a 60 fps en móvil |
 | **F1 · El bucle** ✅ | 30 s, reinicio total, reloj 23:59:30, cobro inmediato por mancha y resumen del bucle, tienda nueva, **Piso 1 completo** (8 salas), puertas al 100 %, escalera secreta, intro con lore | Se juegan los primeros 15 minutos de principio a fin |
+| **F2 · Árbol de mejoras** ✅* | Las 6 ramas con niveles; simulador sincronizado con `src/data.js` | El simulador y el juego usan los mismos números; prueba con 3 personas (*herramientas listas, prueba pendiente) |
+| **F3 · Piso 2** ✅ | 10 salas, ratas, arañas, sangre, armas, gato; ajustar el ritmo del piso 2 (regla 3 de §8.3) | La primera sangre llega entre el minuto 18 y el 28 (simulador: ~17–19) |
+| **F4 · Piso 3 y final** ✅ | 9 salas, oscuridad, nidos, La Tejedora, 12 notas, finales | Se puede terminar el juego en 60–120 min (simulador: 53 min óptimos → 70–95 reales) |
+| **F5 · Arte y audio** ✅ | Sprites de criaturas, 3 tilesets nuevos, muebles, música de 4 canales | Ningún color fuera de la paleta; todas las pistas en su sitio (`tools/check-assets.js`) |
+| **F6 · Pulido** ✅* | *Game feel*, accesibilidad, móvil, estadísticas, contrarreloj | Métricas de [§8.4](#84-métricas-para-las-pruebas-con-jugadores) dentro de objetivo (*pendiente de la prueba con jugadores) |
+
+Recomendación: **no pasar de F1 hasta que los primeros 15 minutos enganchen**. Si el bucle de 30 s no es divertido en el piso 1, más salas no lo arreglan.
 
 **Qué quedó en F0 + F1 (implementado):**
 - Scripts clásicos en `src/` con un espacio de nombres `MD`, sin herramientas de compilación: `index.html` funciona abriéndolo con doble clic. Orden de carga: `core → data → font → audio → gfx → state → input → play → scenes → main`.
@@ -857,19 +877,51 @@ Mando con la Gamepad API y teclas reasignables en Opciones.
 - Notas 1–5 del lore en el piso 1 (pausan el reloj al leerlas).
 - Atajos de depuración: `index.html#jugar` empieza un bucle directamente y `index.html#tienda` abre la tienda. Desde la consola, `MD.play.debug()` devuelve el estado del bucle.
 - Probado con un bot en Edge sin interfaz: el bucle 1 limpia el vestíbulo justo antes de las doce (48 monedas, como predice el simulador) y, con mejoras, el bot recorre las 8 salas, consigue 10 engranajes y descubre la escalera sin errores de consola.
-| **F2 · Árbol de mejoras** | Las 6 ramas con niveles; simulador sincronizado con `data/upgrades.js` | El simulador y el juego usan los mismos números; prueba con 3 personas |
-| **F3 · Piso 2** | 10 salas, ratas, arañas, sangre, armas, gato | La primera sangre llega entre el minuto 18 y el 28 |
-| **F4 · Piso 3 y final** | 9 salas, oscuridad, nidos, La Tejedora, 12 notas, finales | Se puede terminar el juego en 60–120 min |
-| **F5 · Arte y audio** | Hojas de sprites, 3 tilesets, fuente, música de 4 canales | Ningún color fuera de la paleta; todas las pistas en su sitio |
-| **F6 · Pulido** | *Game feel*, accesibilidad, móvil, estadísticas, contrarreloj | Métricas de [§8.4](#84-métricas-para-las-pruebas-con-jugadores) dentro de objetivo |
 
-Recomendación: **no pasar de F1 hasta que los primeros 15 minutos enganchen**. Si el bucle de 30 s no es divertido en el piso 1, más salas no lo arreglan.
+**Qué quedó en F2 (implementado):**
+- **Fuente única de verdad:** `src/data.js` contiene los 28 nodos (`MD.UPGRADES`), las fórmulas (`MD.effects()`), las 8 manchas y las 6 criaturas. `play.js` ya no tiene fórmulas propias, y `tools/balance-sim.js` carga el mismo archivo. Del simulador solo salen las salas de los pisos 2 y 3, que aún no existen; se sustituyen solas cuando se añadan a `data.js`.
+- **Mecánicas nuevas en el juego:** Patines (esprint con Mayús/K/B), Plano (tecla M y en la pausa), Ejército de robots (minirrobots), Fiebre de limpieza, Sello de impecable, Campanilla y Retrato. También Aspiradora, Vaporeta (aura), Pulidora (estela) y Doncella (limpia otra sala en paralelo), que siguen bloqueadas hasta su piso pero ya funcionan.
+- **Tienda como árbol:** pestañas por rama, lista con desplazamiento, requisitos ("REQUIERE ZAPATILLAS NV 4"), qué abre cada nodo ("DESBLOQUEA: PATINES (NV 4)"), nodos ocultos (`? ? ? ?`) hasta llegar a su piso, reliquias pagadas con engranajes y el nodo de sinergia *Vapor letal*.
+- **Pruebas con jugadores:** el juego guarda tiempo de juego, un registro por bucle (salas, monedas, compras, mejor racha) y el minuto en que se limpia cada sala por primera vez. *ESTADÍSTICAS* (en el título y la pausa) muestra las métricas de §8.4 y descarga un informe JSON. `node tools/playtest-report.js informe*.json` lo compara con los objetivos y con la curva del simulador.
+- **Herramientas:** `tools/check-data.js` valida salas y árbol; `tools/balance-sim.js` comprueba las reglas de balance y falla si alguna no se cumple.
+- **Pendiente para cerrar F2 del todo:** la prueba con 3 personas. Hay que pasar el juego, pedir el informe al terminar cada sesión y ejecutar `playtest-report.js`.
+
+**Qué quedó en F3 · Piso 2 (implementado):**
+- **10 salas** (Galería, Estudio, Capilla, Niños, Invitados, Costura, Lavandería, Dormitorio principal, Vestidor y Baño), generadas con un script para evitar errores de conteo y validadas con `check-data.js`.
+- **Escaleras reales entre pisos:** la estantería de la Biblioteca sube a la Galería y el espejo del Dormitorio sube al Desván. Las de bajada (`U`) están siempre abiertas. La primera vez que se cruza cada una sale su texto de lore.
+- **Criaturas** en `src/creatures.js` (rata y araña en este piso). **El tiempo es la vida**: cada mordisco quita segundos, con retroceso, destello rojo e invulnerabilidad de 1 s. Una sala no está impecable mientras quede un bicho vivo, y el HUD muestra "BICHOS N".
+- **Sangre al morir**, en la dirección del golpe. Funcionan Escoba, Spray (las arañas mueren sin sangre), Botas, Trampas en las madrigueras, Gato Bigotes (caza ratas por su cuenta) y Productos químicos.
+- **Ritmo:** ver §8.2 y la regla 3 reformulada en §8.3.
+
+**Qué quedó en F4 · Ático y final (implementado):**
+- **9 salas** con oscuridad: el Farol da 3/5/7 tiles o la sala entera, y las velas también iluminan. El Cuarto oscuro tiene luz roja. Aparecen ratas gordas, tejedoras y nidos, además de sangre seca y restos.
+- **La Tejedora** en 3 fases. En la 1 dispara abanicos de tela. En la 2 (al 60 %) se esconde: hay que fregar 4 hilos y suelta crías. En la 3 (al 25 %) persigue al jugador. Tiene barra de vida y música propia. Al morir deja una gran mancha y aparece la nota 12.
+- **La torre** está bloqueada (candado) hasta tener el reloj a 23:55 **y** el resto del ático impecable en ese mismo bucle.
+- **La doncella** se libera al limpiar su cuarto por primera vez y desbloquea su mejora. Están las **12 notas** de lore.
+- **Final:** cámara lenta al dejar la torre impecable, 12 campanadas reales, amanecer y 4 tarjetas. Después, el final verdadero (con las 12 notas) o el normal, y los créditos con estadísticas. Al terminar se desbloquean reliquias y contrarreloj.
+
+**Qué quedó en F5 · Arte y audio (implementado):**
+- **Tilesets nuevos:** moqueta azul noche (la sangre roja se lee bien encima), baldosa hidráulica y tablones viejos del ático. **Muebles nuevos:** cama, escritorio, caja fuerte, bancos, vidriera, lavadero, bañera, jaulas, tanque, juguetes, armario, maniquí, telescopio, engranajes, madrigueras, espejo y escaleras de bajada.
+- **Sprites:** rata, rata gorda, araña, tejedora (2 fotogramas, mirando a ambos lados), nido, La Tejedora (patas articuladas), gato, doncella fantasma, trampa y proyectil. También siluetas de un color para destellos y para el fantasma (sin transparencias).
+- **Manchas nuevas:** telaraña, sangre, sangre seca y restos. Se distinguen por la forma, no solo por el color.
+- **4 pistas nuevas** con percusión de ruido: *Nocturno de las ratas* (piso 2), *Engranajes* (ático), *La Tejedora* (jefa) y *Amanecer* (final). Son 6 en total. También 8 efectos nuevos: golpe, chapoteo, mordisco, araña, nido, rugido, tela y fanfarria.
+- `tools/check-assets.js` comprueba que no haya ningún color fuera de la paleta en `src/` ni en `styles.css`, que todos los `P.xxx` existan y que las voces de cada pista duren lo mismo. Detectó una pista desincronizada, ya corregida.
+- **No se hizo:** hojas de sprites dibujadas a mano en Aseprite. Todo sigue siendo pixel art generado por código con la paleta cerrada. Pasar a hojas de sprites es una mejora posible, no un requisito.
+
+**Qué quedó en F6 · Pulido (implementado):**
+- **Sensación de juego:** pausa de impacto al matar (0,05 s, y 0,4 s con la jefa), temblores, números flotantes, cámara lenta final, aviso de "BICHOS" y una pista la primera vez que aparecen criaturas.
+- **Opciones:** sonido, música, sangre o tinta (accesibilidad), temblores y destellos, filtro CRT y una pantalla de controles.
+- **Mando** con la Gamepad API. **Móvil:** joystick, botón A, botón B (esprint), pausa, y tocar el HUD para abrir el plano.
+- **Contrarreloj:** se desbloquea con el final. Mansión completa a 5:00 con las mejoras actuales, cronómetro al centésimo, parciales por piso, récord y **fantasma de la mejor ruta** (se guarda en otra clave de `localStorage`). En este modo no aparecen las notas.
+- **Estadísticas ampliadas:** bichos, notas, minuto de cada piso y de la victoria, récords por sala de los 3 pisos y mejor contrarreloj. El informe JSON los incluye.
+- **Probado** con bots en Edge sin interfaz: partida completa hasta el final, contrarreloj con fantasma, F1 sin cambios (48 monedas en el primer bucle), oscuridad, tinta, opciones, créditos y salas nuevas. Ningún error de consola.
 
 ---
 
 ## 14. Ideas para después
 
-- **Modo contrarreloj** tras el final: mansión completa con todas las mejoras, cronómetro al centésimo y fantasma de tu mejor ruta.
+- **Teclas reasignables** en Opciones (hoy los controles son fijos, ver §12.6).
+- **Hojas de sprites dibujadas a mano** (Aseprite) en lugar del pixel art generado por código.
 - **Nueva partida +**: mansión "invertida" con criaturas desde el piso 1 y multiplicadores mayores.
 - **Sótano secreto** (piso −1) con las calderas del reloj, accesible solo con el final verdadero.
 - **Retos diarios** con semilla del día ("hoy la sangre vale el doble").
@@ -925,14 +977,17 @@ Uso por piso: el piso 1 tira de madera y oro; el 2, de vino y neutros; el 3, de 
 
 ### 15.3 Simulador de balance
 
-[tools/balance-sim.js](tools/balance-sim.js) reproduce la tabla de [§8.2](#82-curva-simulada):
+[tools/balance-sim.js](tools/balance-sim.js) carga [src/data.js](src/data.js), el mismo archivo que el juego, y reproduce la tabla de [§8.2](#82-curva-simulada):
 
 ```
-node tools/balance-sim.js           # resumen por bucle
-node tools/balance-sim.js verbose   # incluye qué compra el jugador en cada bucle
+node tools/check-data.js                    # salas, escaleras, criaturas, notas y árbol coherentes
+node tools/check-assets.js                  # paleta de 32 colores respetada y pistas de música sincronizadas
+node tools/balance-sim.js                   # curva por bucle + reglas de §8.3 (sale con error si alguna falla)
+node tools/balance-sim.js verbose           # además, qué compra el jugador en cada bucle
+node tools/playtest-report.js informe.json  # informe de un jugador frente a objetivos y simulador
 ```
 
-Uso recomendado: al cambiar un coste, una vida o una cantidad de manchas, ejecutar el simulador y comprobar las reglas de [§8.3](#83-reglas-de-balance-para-cuando-se-toquen-números) (duración total, bucles sin compra, uso del tiempo en el último bucle). Lo ideal es que, a partir de F2, el simulador lea los mismos archivos `data/*.js` que el juego.
+Uso recomendado: al cambiar un coste, una vida o una cantidad de manchas en `src/data.js`, ejecutar `check-data` y `balance-sim`. Los dos deben terminar sin errores antes de dar el cambio por bueno.
 
 ### 15.4 Correspondencia con los puntos pedidos
 

@@ -7,6 +7,7 @@
     Space: 'action', KeyJ: 'action', KeyZ: 'action',
     Enter: 'confirm', NumpadEnter: 'confirm',
     Escape: 'back', KeyX: 'back', KeyP: 'pause', KeyR: 'start',
+    ShiftLeft: 'dash', ShiftRight: 'dash', KeyK: 'dash', KeyL: 'dash', KeyM: 'map', Tab: 'map',
   };
   const codes = new Set();
   const touchHeld = new Set();
@@ -65,13 +66,37 @@
       for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, () => touchHeld.delete(action));
     };
     hold('t-a', 'action');
+    hold('t-b', 'dash');
     hold('t-pause', 'pause');
   }
 
-  const held = action => touchHeld.has(action) || [...codes].some(c => KEYS[c] === action);
+  // ---- Mando (Gamepad API, mapeo estándar) ----
+  // A fregar/aceptar · B volver/pausa · X esprint · Y o Select plano · Start pausa · cruceta o stick izquierdo
+  const PAD = { 0: 'action', 1: 'back', 2: 'dash', 3: 'map', 8: 'map', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+  const padHeld = new Set();
+  const pad = { x: 0, y: 0 };
+  function poll() {
+    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+    const gp = pads[0];
+    if (!gp) { padHeld.clear(); pad.x = pad.y = 0; return; }
+    const now = new Set();
+    gp.buttons.forEach((b, i) => { if (b.pressed && PAD[i]) now.add(PAD[i]); });
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    pad.x = Math.abs(ax) > 0.25 ? ax : 0;
+    pad.y = Math.abs(ay) > 0.25 ? ay : 0;
+    // el stick también navega los menús
+    if (ax < -0.6) now.add('left'); if (ax > 0.6) now.add('right');
+    if (ay < -0.6) now.add('up'); if (ay > 0.6) now.add('down');
+    for (const a of now) if (!padHeld.has(a)) { queue.push({ type: 'key', action: a }); MD.audio.init(); }
+    padHeld.clear();
+    now.forEach(a => padHeld.add(a));
+  }
+
+  const held = action => touchHeld.has(action) || padHeld.has(action) || [...codes].some(c => KEYS[c] === action);
 
   function axis() {
     if (joy.x || joy.y) return { x: joy.x, y: joy.y };
+    if (pad.x || pad.y) return { x: pad.x, y: pad.y };
     return {
       x: (held('right') ? 1 : 0) - (held('left') ? 1 : 0),
       y: (held('down') ? 1 : 0) - (held('up') ? 1 : 0),
@@ -79,6 +104,7 @@
   }
 
   MD.input = {
+    poll,
     axis,
     held,
     drain: () => queue.splice(0),

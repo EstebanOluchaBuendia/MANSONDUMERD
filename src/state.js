@@ -19,8 +19,14 @@
       floorsDone: [],          // pisos completados alguna vez (+2 engranajes)
       stairsFound: [],         // escaleras descubiertas (por piso)
       lore: [],                // notas leídas
-      stats: { loops: 0, earned: 0, cleaned: 0, roomRecords: {} },
-      settings: { sound: true },
+      maxFloor: 0,             // piso más alto pisado (desbloquea ramas del árbol)
+      maidFreed: false,        // doncella liberada en el ático (F4)
+      won: false,              // final alcanzado: desbloquea las reliquias
+      // playTime en segundos; history: un registro por bucle para las pruebas con jugadores (§8.4)
+      stats: { loops: 0, earned: 0, cleaned: 0, kills: 0, roomRecords: {}, playTime: 0, firstClearAt: {}, history: [] },
+      trial: null,             // contrarreloj: { best, splits } (el fantasma va en otra clave)
+      // Opciones (F6): sangre = false muestra tinta; shake = temblores y destellos; crt = líneas de barrido
+      settings: { sound: true, music: true, blood: true, shake: true, crt: false },
     };
   }
 
@@ -53,9 +59,10 @@
   }
 
   function reset() {
-    const sound = MD.meta.settings.sound;
+    const settings = MD.meta.settings;
     MD.meta = fresh();
-    MD.meta.settings.sound = sound;
+    MD.meta.settings = settings;
+    try { localStorage.removeItem('mansondumerd-fantasma'); } catch { /* nada */ }
     save();
   }
 

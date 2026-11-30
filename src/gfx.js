@@ -129,14 +129,28 @@
     if (working) { R(c, x - 7, y - 1, 1, 1, P.blue3); R(c, x + 6, y - 2, 1, 1, P.blue3); }
   }
 
+  // ---- Minirrobot (8×7) del Ejército de robots ----
+  const miniSprite = fromMap([
+    '..oooo..', '.oAaaAo.', 'oAagaaAo', 'oUUUUUUo', 'oUuUuUUo', '.obbbbo.', '..oooo..',
+  ], { o: P.ink, A: P.ash, a: P.bone, g: P.clean, U: P.stone, u: P.mauve, b: P.shadow });
+  function drawMini(c, x, y, t, working) {
+    x = Math.round(x);
+    y = Math.round(y);
+    const bob = working && Math.floor(t * 12) % 2 ? 1 : 0;
+    c.drawImage(miniSprite, x - 4, y - 7 + bob);
+    if (working && Math.floor(t * 6) % 2) R(c, x + 4, y - 1, 1, 1, P.blue3);
+  }
+
   // ---- Iconos ----
   const coinIcon = fromMap(['..###..', '.#$$$#.', '#$%$$$#', '#$%$$$#', '#$$$$$#', '.#$$$#.', '..###..'], { '#': P.gold0, $: P.gold2, '%': P.gold3 });
   const gearIcon = fromMap(['.#.#.#.', '#######', '.##.##.', '##...##', '.##.##.', '#######', '.#.#.#.'], { '#': P.ash });
 
   // ---- Manchas (16×16, 4 variantes × 3 estados por tipo) ----
   const stainCache = new Map();
+  // Opción de accesibilidad "Sin sangre": la sangre pasa a ser tinta (mismos valores y mecánica).
+  const inkMode = () => MD.meta && MD.meta.settings && MD.meta.settings.blood === false;
   function stainSprite(type, variant, stage) {
-    const key = `${type}${variant}${stage}`;
+    const key = `${type}${variant}${stage}${inkMode() ? 'i' : ''}`;
     let s = stainCache.get(key);
     if (s) return s;
     const [c, x] = MD.canvas(16, 16);
@@ -176,18 +190,51 @@
         R(x, cx - 1, cy - 1, 1, 1, P.gold3);
         R(x, cx, cy + Math.ceil(r), 1, 1, P.ash);
       }
-    } else {
+    } else if (type === 'hollin') {
       blob(6.8 * size + 0.8, P.ink, P.shadow, true);
+    } else if (type === 'tela') {
+      // Telaraña: radios y anillos finos, se lee por la forma aunque no se distinga el color
+      const r0 = 7 * size + 0.5, spokes = 6 + variant;
+      for (let k = 0; k < spokes; k++) {
+        const a = (k / spokes) * Math.PI * 2 + variant;
+        for (let d = 0; d < r0; d++) if ((d + k) % 4) R(x, 7.5 + Math.cos(a) * d, 7.5 + Math.sin(a) * d, 1, 1, d % 3 ? P.ash : P.paper);
+      }
+      for (const ring of [0.45, 0.85]) {
+        const rr = r0 * ring;
+        for (let k = 0; k < 24; k++) if (k % 3) { const a = (k / 24) * Math.PI * 2; R(x, 7.5 + Math.cos(a) * rr, 7.5 + Math.sin(a) * rr, 1, 1, P.bone); }
+      }
+    } else if (type === 'sangre' || type === 'seca') {
+      const ink = inkMode();
+      const fresh = type === 'sangre';
+      const fill = ink ? (fresh ? P.mauve : P.dusk) : fresh ? P.wine2 : P.wine1;
+      const edge = ink ? (fresh ? P.dusk : P.shadow) : fresh ? P.wine1 : P.wine0;
+      const shine = ink ? P.ash : fresh ? P.wine3 : P.wood1;
+      blob(5.8 * size + 0.8, fill, edge, false);
+      const drops = Math.round(4 * size);
+      for (let i = 0; i < drops; i++) {
+        const a = rnd() * Math.PI * 2, d = 5 + rnd() * 2.5;
+        R(x, 7.5 + Math.cos(a) * d, 7.5 + Math.sin(a) * d, rnd() < 0.5 ? 2 : 1, 1, fill);
+      }
+      if (fresh) R(x, 6, 6, 2, 1, shine);
+      else for (let i = 0; i < 3 * size; i++) line(x, 5 + Math.round(rnd() * 3), 6 + Math.round(rnd() * 3), 8 + Math.round(rnd() * 3), 8 + Math.round(rnd() * 3), shine);
+    } else if (type === 'restos') {
+      const n = Math.max(1, Math.round(5 * size));
+      for (let i = 0; i < n; i++) {
+        const cx = 3 + rnd() * 10, cy = 4 + rnd() * 8;
+        if (i % 2) { R(x, cx, cy, 4, 1, P.bone); R(x, cx - 1, cy - 1, 1, 3, P.paper); R(x, cx + 4, cy - 1, 1, 3, P.paper); }
+        else { R(x, cx, cy, 2, 2, P.stone); R(x, cx + 1, cy - 1, 2, 1, P.mauve); }
+      }
     }
     stainCache.set(key, c);
     return c;
   }
+  const clearStainCache = () => stainCache.clear();
 
   // ---- Tiles de sala ----
   const PAPER = { wine: [P.wine1, P.wine0], green: [P.green1, P.green0], blue: [P.blue1, P.blue0], wood: [P.wood2, P.wood1], stone: [P.stone, P.dusk] };
   const BOOKS = [P.wine2, P.blue1, P.green1, P.gold1, P.bone, P.wine3, P.blue2, P.wood3];
-  const FLOOR_SOLID = new Set(['t', 'h', 's', 'P', 'c', 'F', 'B', 'x']);
-  const TALL = new Set(['p', 'L', 'K', 'g']);
+  const FLOOR_SOLID = new Set(['t', 'h', 's', 'P', 'c', 'F', 'B', 'x', 'b', 'd', 'z', 'n', 'l', 'u', 'j', 'T', 'r']);
+  const TALL = new Set(['p', 'L', 'K', 'g', 'A', 'q', 'o']);
 
   function floorTile(c, type, x, y, col, row, rnd) {
     if (type === 'marmol') {
@@ -212,6 +259,32 @@
       R(c, x, y + 15, 16, 1, P.wood1);
       R(c, x + 7, y, 1, 16, P.wood1);
       R(c, x + 15, y, 1, 16, P.wood1);
+    } else if (type === 'moqueta') {
+      // Moqueta azul noche gastada (planta noble): la sangre roja se lee bien encima
+      R(c, x, y, 16, 16, P.blue0);
+      for (let k = 0; k < 4; k++) R(c, x + ((col * 5 + k * 4) % 16), y + k * 4 + 1, 1, 1, P.blue1);
+      if ((col + row) % 3 === 0) { R(c, x + 7, y + 6, 2, 4, P.blue1); R(c, x + 6, y + 7, 4, 2, P.blue1); }
+      if (rnd() < 0.35) R(c, x + Math.floor(rnd() * 13), y + Math.floor(rnd() * 13), 3, 2, P.night);
+    } else if (type === 'hidraulica') {
+      // Baldosa hidráulica (baño y lavandería)
+      R(c, x, y, 16, 16, P.bone);
+      R(c, x, y, 16, 1, P.ash);
+      R(c, x, y, 1, 16, P.ash);
+      R(c, x + 6, y + 2, 4, 1, P.blue1);
+      R(c, x + 6, y + 13, 4, 1, P.blue1);
+      R(c, x + 2, y + 6, 1, 4, P.blue1);
+      R(c, x + 13, y + 6, 1, 4, P.blue1);
+      R(c, x + 6, y + 6, 4, 4, (col + row) % 2 ? P.blue2 : P.wine2);
+      R(c, x + 7, y + 7, 2, 2, P.paper);
+    } else if (type === 'viejo') {
+      // Tablones del ático: oscuros, con rendijas y nudos
+      R(c, x, y, 16, 16, P.wood1);
+      for (let i = 0; i < 4; i++) {
+        R(c, x + i * 4 + 3, y, 1, 16, P.wood0);
+        if ((col * 4 + i + row) % 7 === 0) R(c, x + i * 4 + 3, y + 4, 1, 6, P.ink);
+        if (rnd() < 0.4) R(c, x + i * 4 + 1, y + Math.floor(rnd() * 13), 1, 3, P.wood2);
+      }
+      if (rnd() < 0.15) { R(c, x + 6, y + 6, 2, 2, P.wood0); R(c, x + 7, y + 7, 1, 1, P.wood2); }
     } else {
       R(c, x, y, 16, 16, P.wood1);
       for (let i = 0; i < 4; i++) {
@@ -374,6 +447,69 @@
       R(c, x + 2, y + 2, 12, 12, P.wood3);
       line(c, x + 2, y + 2, x + 13, y + 13, P.wood2);
       line(c, x + 13, y + 2, x + 2, y + 13, P.wood2);
+    } else if (ch === 'b') {
+      // Cama: cabecero arriba, almohada, sábana y colcha granate abajo
+      R(c, x, y, 16, 16, P.paper);
+      if (!same(-1, 0)) R(c, x, y, 1, 16, P.ash);
+      if (!same(1, 0)) R(c, x + 15, y, 1, 16, P.ash);
+      if (!same(0, -1)) { R(c, x, y, 16, 4, P.wood1); R(c, x, y, 16, 1, P.wood3); R(c, x + 3, y + 5, 10, 4, P.bone); }
+      else if (!same(0, 1)) { R(c, x, y, 16, 13, P.wine2); R(c, x, y + 1, 16, 1, P.wine3); R(c, x, y + 13, 16, 3, P.wine1); }
+      else { R(c, x, y + 8, 16, 8, P.wine2); R(c, x, y + 8, 16, 1, P.wine3); }
+    } else if (ch === 'd') {
+      R(c, x, y + 1, 16, 10, P.wood1);
+      R(c, x, y + 1, 16, 1, P.wood2);
+      if (!same(-1, 0)) R(c, x, y + 1, 1, 15, P.wood0);
+      if (!same(1, 0)) R(c, x + 15, y + 1, 1, 15, P.wood0);
+      R(c, x, y + 11, 16, 5, P.wood0);
+      R(c, x + 3 + ((col * 3) % 6), y + 3, 6, 4, P.paper);
+      R(c, x + 4 + ((col * 3) % 6), y + 4, 4, 1, P.ash);
+      if (col % 2) R(c, x + 12, y + 3, 1, 4, P.ink);
+    } else if (ch === 'z') {
+      R(c, x + 2, y + 2, 12, 13, P.dusk);
+      R(c, x + 3, y + 3, 10, 11, P.stone);
+      R(c, x + 6, y + 6, 4, 4, P.ash);
+      R(c, x + 7, y + 7, 2, 2, P.gold1);
+      R(c, x + 11, y + 8, 1, 3, P.gold2);
+    } else if (ch === 'n') {
+      R(c, x, y + 2, 16, 4, P.wood1);
+      R(c, x, y + 6, 16, 6, P.wood3);
+      R(c, x, y + 6, 16, 1, P.wood4);
+      if (!same(-1, 0)) R(c, x, y + 2, 2, 13, P.wood0);
+      if (!same(1, 0)) R(c, x + 14, y + 2, 2, 13, P.wood0);
+    } else if (ch === 'l') {
+      R(c, x, y + 1, 16, 12, P.ash);
+      R(c, x, y + 1, 16, 1, P.paper);
+      R(c, x + 2, y + 3, 12, 7, P.blue1);
+      R(c, x + 3, y + 4, 4, 1, P.blue3);
+      R(c, x, y + 13, 16, 3, P.stone);
+    } else if (ch === 'u') {
+      R(c, x, y, 16, 16, P.paper);
+      if (!same(0, -1)) R(c, x, y, 16, 2, P.ash);
+      if (!same(0, 1)) { R(c, x, y + 13, 16, 3, P.ash); R(c, x + 2, y + 14, 2, 2, P.gold1); R(c, x + 12, y + 14, 2, 2, P.gold1); }
+      R(c, x + (same(-1, 0) ? 0 : 3), y + (same(0, -1) ? 0 : 3), 16 - (same(-1, 0) ? 0 : 3) - (same(1, 0) ? 0 : 3), 10 + (same(0, -1) ? 3 : 0), P.blue2);
+      if (!same(-1, 0)) R(c, x, y, 2, 16, P.ash);
+      if (!same(1, 0)) R(c, x + 14, y, 2, 16, P.ash);
+    } else if (ch === 'j') {
+      R(c, x + 1, y + 2, 14, 13, P.wood0);
+      R(c, x + 2, y + 9, 12, 5, P.wood4);
+      for (let k = 2; k < 14; k += 3) R(c, x + k, y + 2, 1, 12, P.wood3);
+      R(c, x + 1, y + 2, 14, 1, P.wood3);
+      R(c, x + 6, y + 7, 3, 2, P.bone);
+    } else if (ch === 'T') {
+      R(c, x, y, 16, 16, P.stone);
+      if (!same(0, -1)) { R(c, x, y, 16, 3, P.ash); R(c, x, y, 16, 1, P.bone); }
+      if (!same(0, 1)) R(c, x, y + 12, 16, 4, P.dusk);
+      if (!same(-1, 0)) R(c, x, y, 2, 16, P.dusk);
+      if (!same(1, 0)) R(c, x + 14, y, 2, 16, P.dusk);
+      if (row % 2) for (let k = 2; k < 16; k += 5) R(c, x + k, y + 7, 1, 1, P.ash);
+    } else if (ch === 'r') {
+      R(c, x + 3, y + 12, 10, 2, P.wood1);
+      R(c, x + 4, y + 6, 7, 5, P.wood4);
+      R(c, x + 9, y + 3, 4, 4, P.wood4);
+      R(c, x + 11, y + 4, 1, 1, P.ink);
+      R(c, x + 4, y + 5, 3, 1, P.wine3);
+      R(c, x + 5, y + 11, 1, 2, P.wood1);
+      R(c, x + 10, y + 11, 1, 2, P.wood1);
     }
   }
 
@@ -419,6 +555,34 @@
       R(c, x + 5, y - 3, 3, 3, P.green1);
       R(c, x + 8, y + 1, 3, 2, P.green1);
       R(c, x + 2, y + 1, 12, 1, P.gold1);
+    } else if (s.type === 'A') {
+      // Armario: 2 tiles de ancho, alto, con puertas y pomos
+      const w = s.right ? 15 : 16;
+      R(c, x, y - 12, w, 28, P.wood0);
+      R(c, x + 1, y - 11, w - 2, 26, P.wood2);
+      R(c, x + (s.left ? 1 : 0), y - 13, w - (s.left ? 1 : 0), 2, P.wood3);
+      R(c, x + 3, y - 8, w - 6, 18, P.wood1);
+      if (s.right) R(c, x, y - 11, 1, 26, P.wood0);
+      R(c, s.left ? x + w - 3 : x + 2, y + 1, 2, 2, P.gold2);
+    } else if (s.type === 'q') {
+      // Maniquí de costura
+      R(c, x + 7, y + 6, 2, 8, P.wood1);
+      R(c, x + 4, y + 13, 8, 2, P.wood1);
+      R(c, x + 4, y - 8, 8, 14, P.bone);
+      R(c, x + 3, y - 6, 10, 6, P.bone);
+      R(c, x + 4, y - 8, 8, 1, P.paper);
+      R(c, x + 10, y - 6, 2, 11, P.ash);
+      R(c, x + 6, y - 11, 4, 3, P.wood3);
+      R(c, x + 5, y - 2, 6, 1, P.wine2);
+    } else if (s.type === 'o') {
+      // Telescopio de latón sobre trípode
+      line(c, x + 8, y + 2, x + 3, y + 14, P.wood1);
+      line(c, x + 8, y + 2, x + 13, y + 14, P.wood1);
+      line(c, x + 8, y + 2, x + 8, y + 14, P.wood1);
+      line(c, x + 2, y - 2, x + 14, y - 10, P.gold1);
+      line(c, x + 2, y - 1, x + 14, y - 9, P.gold0);
+      line(c, x + 3, y - 3, x + 12, y - 9, P.gold2);
+      R(c, x + 13, y - 12, 3, 4, P.gold1);
     }
   }
 
@@ -450,10 +614,78 @@
     R(c, x + 2, y + 13, 12, 3, P.wood1);
   }
 
-  function drawDoor(c, door, room, ox, oy, open) {
+  // Vidriera de la capilla (cara norte, 1 tile por ventana ojival)
+  function stainedGlass(c, x, y, col) {
+    const top = y - 12;
+    R(c, x + 2, top, 12, 19, P.ink);
+    R(c, x + 4, top - 2, 8, 2, P.ink);
+    const panes = [P.wine3, P.blue2, P.gold2, P.green2, P.blue1, P.wine2];
+    for (let py = 0; py < 4; py++) for (let px = 0; px < 2; px++) R(c, x + 3 + px * 5, top + 1 + py * 4, 4, 3, panes[(py + px + col) % panes.length]);
+    R(c, x + 1, top + 17, 14, 2, P.stone);
+  }
+
+  // Madriguera en el zócalo: de aquí salen las ratas
+  function ratHole(c, x, y) {
+    R(c, x + 4, y + 8, 8, 8, P.ink);
+    R(c, x + 5, y + 7, 6, 1, P.ink);
+    R(c, x + 3, y + 8, 1, 8, P.wood0);
+    R(c, x + 12, y + 8, 1, 8, P.wood0);
+  }
+
+  // Engranaje del mecanismo de la torre (decoración de pared)
+  function gearDeco(c, x, y, col) {
+    const cx = x + 8, cy = y - 3, r = col % 2 ? 7 : 6;
+    for (let py = -r - 2; py <= r + 2; py++) for (let px = -r - 2; px <= r + 2; px++) {
+      const d = Math.hypot(px, py), a = Math.atan2(py, px);
+      const tooth = Math.cos(a * 8) > 0.4;
+      if (d <= r || (tooth && d <= r + 2)) R(c, cx + px, cy + py, 1, 1, d < 2.5 ? P.ink : d < r - 2 ? P.stone : P.ash);
+    }
+    R(c, cx - 1, cy - 1, 2, 2, P.gold1);
+  }
+
+  // Escalera de bajada (pared oeste)
+  function drawStairsDown(c, cells, ox, oy, t) {
+    const minR = Math.min(...cells.map(k => k.r));
+    const x = ox, y = minR * T + oy, h = cells.length * T;
+    R(c, x, y, 16, h, P.ink);
+    for (let i = 0; i < 4; i++) R(c, x + 2 + i * 3, y + 2, 2, h - 4, [P.dusk, P.shadow, P.night, P.ink][i]);
+    R(c, x + 13, y, 3, h, P.wood3);
+    if (Math.floor(t * 2) % 2) MD.font.draw(c, '↓', x + 6, y + h / 2 - 4, P.ash);
+  }
+
+  // Espejo del dormitorio principal (escalera secreta al ático)
+  function drawMirror(c, x, y, open, t) {
+    const top = y - 13;
+    R(c, x, top, 32, 29, P.gold0);
+    R(c, x + 1, top + 1, 30, 27, P.gold1);
+    if (!open) {
+      R(c, x + 3, top + 3, 26, 23, P.blue1);
+      R(c, x + 3, top + 3, 26, 10, P.blue2);
+      line(c, x + 6, top + 6, x + 12, top + 12, P.blue3);
+      line(c, x + 9, top + 5, x + 16, top + 12, P.blue3);
+    } else {
+      R(c, x + 3, top + 3, 26, 23, P.ink);
+      for (let i = 0; i < 5; i++) R(c, x + 6 + i * 2, top + 6 + i * 4, 20 - i * 4, 2, P.dusk);
+      if (Math.floor(t * 2) % 2) R(c, x + 3, top + 3, 26, 1, P.blue3);
+    }
+  }
+
+  function drawDoor(c, door, room, ox, oy, open, locked) {
     const cs = door.cells;
     const minC = Math.min(...cs.map(k => k.c)), minR = Math.min(...cs.map(k => k.r));
     const n = cs.length;
+    if (locked) {
+      // Puerta de la torre: cadenas y candado hasta las 23:55
+      const x = minC * T + ox, w = n * T;
+      const y = door.dir === 'S' ? (room.h - 1) * T + oy : T + oy;
+      R(c, x, y, w, 16, P.shadow);
+      R(c, x + 1, y + 1, w - 2, 6, P.wood1);
+      line(c, x + 1, y + 1, x + w - 2, y + 6, P.ash);
+      line(c, x + 1, y + 6, x + w - 2, y + 1, P.ash);
+      R(c, x + w / 2 - 3, y + 3, 6, 5, P.gold1);
+      R(c, x + w / 2 - 1, y + 5, 2, 2, P.ink);
+      return;
+    }
     if (door.dir === 'N') {
       const x = minC * T + ox, y = T + oy, w = n * T;
       R(c, x - 1, y - 13, w + 2, 29, P.wood0);
@@ -511,8 +743,16 @@
         else if (ch === 'k') shelfFace(x, px, py, room.seed + col * 31);
         else if (ch === 'f' && room.map[row][col + 1] === 'f') fireplace(x, px, py);
         else if (ch === 'X' && room.map[row][col + 1] === 'X') entrance(x, px, py);
+        else if (ch === 'v') stainedGlass(x, px, py, col);
+        else if (ch === 'H') ratHole(x, px, py);
+        else if (ch === 'G') gearDeco(x, px, py, col);
         else if (FLOOR_SOLID.has(ch)) furniture(x, room, ch, px, py, col, row);
-        else if (TALL.has(ch)) talls.push({ type: ch, x: px, y: py, sortY: py + T, seed: room.seed + col * 13 + row * 7, top: room.map[row - 1][col] !== ch });
+        else if (TALL.has(ch)) {
+          talls.push({
+            type: ch, x: px, y: py, sortY: py + T, seed: room.seed + col * 13 + row * 7,
+            top: room.map[row - 1][col] !== ch, left: room.map[row][col + 1] === ch, right: room.map[row][col - 1] === ch,
+          });
+        }
       }
     }
     entry = { canvas: c, talls };
@@ -652,10 +892,182 @@
     return c;
   }
 
+  // ======== Criaturas (F3/F4) ========
+  // Siluetas de un solo color (destello al recibir daño, fantasma del contrarreloj). Sin alfa.
+  const silhouettes = new Map();
+  function tinted(src, color) {
+    let byColor = silhouettes.get(src);
+    if (!byColor) { byColor = new Map(); silhouettes.set(src, byColor); }
+    let out = byColor.get(color);
+    if (!out) {
+      const [c, x] = MD.canvas(src.width, src.height);
+      x.drawImage(src, 0, 0);
+      x.globalCompositeOperation = 'source-in';
+      x.fillStyle = color;
+      x.fillRect(0, 0, src.width, src.height);
+      out = c;
+      byColor.set(color, out);
+    }
+    return out;
+  }
+
+  const CR_PAL = { o: P.ink, S: P.stone, s: P.mauve, a: P.wine4, e: P.wine3, n: P.wine4, t: P.wine4, D: P.dusk, h: P.mauve, l: P.stone, r: P.wine3, B: P.bone, w: P.wine2, k: P.ash };
+  const sprites2 = (frames, pal = CR_PAL) => {
+    const right = frames.map(f => fromMap(f, pal));
+    return { R: right, L: right.map(mirror) };
+  };
+  const RAT = sprites2([
+    ['........oo..', '...ooooooao.', '..oSsssSSSeo', 'ttoSSSSSSSSn', '..oSSSSSSSo.', '...o.o.o.o..'],
+    ['........oo..', '...ooooooao.', '..oSsssSSSeo', 'ttoSSSSSSSSn', '..oSSSSSSSo.', '..o.o.o.o...'],
+  ]);
+  const BIGRAT = sprites2([
+    ['..........ooo...', '....oooooooaao..', '...oDDhhhhDDDeo.', '..oDDDDDDDDDDDDo', 'ttoDDDDDDDDDDDDn', '..oDDDDDDDDDDDo.', '...oDDDDDDDDDo..', '....o.o..o.o....'],
+    ['..........ooo...', '....oooooooaao..', '...oDDhhhhDDDeo.', '..oDDDDDDDDDDDDo', 'ttoDDDDDDDDDDDDn', '..oDDDDDDDDDDDo.', '...oDDDDDDDDDo..', '...o.o..o.o.....'],
+  ]);
+  const SPIDER = sprites2([
+    ['l..l....l..l', '.l..l..l..l.', '..l.llll.l..', '...loooolo..', 'llloorrooll.', '...lohhol...', '..l.llll.l..', '.l..l..l..l.', 'l..l....l..l'],
+    ['.l..l..l..l.', 'l..l....l..l', '..l.llll.l..', '...loooolo..', 'llloorrooll.', '...lohhol...', '..l.llll.l..', 'l..l....l..l', '.l..l..l..l.'],
+  ], { ...CR_PAL, o: P.ink, l: P.stone, h: P.mauve });
+  const WEAVER = sprites2([
+    ['..l..l....l..l..', '.l..l......l..l.', 'l..l..oooo..l..l', '..l..oBBBBo..l..', '.l..oBwBBwBo..l.', 'llloBBBrrBBBolll', '...oBBwBBwBBo...', '..l.oBBBBBBo.l..', '.l...oBBBBo...l.', 'l..l..oooo..l..l', '.l..l......l..l.'],
+    ['.l..l......l..l.', '..l..l....l..l..', 'l..l..oooo..l..l', '..l..oBBBBo..l..', '.l..oBwBBwBo..l.', 'llloBBBrrBBBolll', '...oBBwBBwBBo...', '..l.oBBBBBBo.l..', '.l...oBBBBo...l.', '.l..l......l..l.', 'l..l..oooo..l..l'],
+  ], { ...CR_PAL, l: P.ash });
+  const CAT = sprites2([
+    ['..........o..o', '..........oooo', '.t........ogog', 't.oDDDDDDDDDD.', 't.oDDDDDDDDDD.', '.toDDDDDDDDDD.', '..o.o....o.o..', '..o.o....o.o..'],
+    ['..........o..o', '..........oooo', '.t........ogog', 't.oDDDDDDDDDD.', 't.oDDDDDDDDDD.', '.toDDDDDDDDDD.', '...o.o..o.o...', '...o.o..o.o...'],
+  ], { o: P.ink, t: P.ink, D: P.shadow, g: P.gold2 });
+
+  function drawCreature(c, cr, ox, oy, t) {
+    const x = Math.round(cr.x + ox), y = Math.round(cr.y + oy);
+    const frame = cr.moving ? Math.floor(t * 10 + cr.phase) % 2 : 0;
+    const flash = cr.flash > 0 && Math.floor(t * 30) % 2;
+    let img = null, dx = 0, dy = 0;
+    if (cr.kind === 'rata') { img = RAT[cr.fx < 0 ? 'L' : 'R'][frame]; dx = -6; dy = -6; }
+    else if (cr.kind === 'ratazo') { img = BIGRAT[cr.fx < 0 ? 'L' : 'R'][frame]; dx = -8; dy = -8; }
+    else if (cr.kind === 'arana') { img = SPIDER.R[frame]; dx = -6; dy = -8; }
+    else if (cr.kind === 'tejedora') { img = WEAVER.R[frame]; dx = -8; dy = -10; }
+    else if (cr.kind === 'nido') { drawNest(c, x, y, t, flash); return; }
+    else if (cr.kind === 'madre') { drawMother(c, x, y, t, cr, flash); return; }
+    dither(c, x - 5, y - 1, 10, 2, 0.5, P.ink);
+    c.drawImage(flash ? tinted(img, P.paper) : img, x + dx, y + dy);
+    if (cr.stun > 0 && Math.floor(t * 6) % 2) { R(c, x - 4, y + dy - 3, 1, 1, P.gold3); R(c, x + 3, y + dy - 4, 1, 1, P.gold3); }
+    if (cr.hp < cr.maxHp && cr.maxHp >= 10) {
+      R(c, x - 7, y + dy - 4, 14, 2, P.ink);
+      R(c, x - 7, y + dy - 4, Math.round(14 * (cr.hp / cr.maxHp)), 2, P.wine3);
+    }
+  }
+
+  function drawNest(c, x, y, t, flash) {
+    const pulse = Math.floor(t * 3) % 2;
+    for (let py = -9; py <= 3; py++) for (let px = -9; px <= 9; px++) {
+      const d = Math.hypot(px / 9, (py + 3) / 7);
+      if (d <= 1) R(c, x + px, y + py, 1, 1, flash ? P.paper : (px * 3 + py * 5) % 7 === 0 ? P.wood2 : d > 0.85 ? P.wood1 : (px + py) % 3 ? P.wood4 : P.wood3);
+    }
+    R(c, x - 4, y - 4, 3, 3, P.ink);
+    R(c, x + 2, y - 2, 3, 3, P.ink);
+    if (pulse) { R(c, x - 3, y - 3, 1, 1, P.wine3); R(c, x + 3, y - 1, 1, 1, P.wine3); }
+  }
+
+  // La Tejedora: abdomen con calavera, 8 patas articuladas, 8 ojos
+  function drawMother(c, x, y, t, cr, flash) {
+    const body = flash ? P.paper : cr.hidden ? P.night : P.shadow;
+    const legs = flash ? P.paper : P.dusk;
+    for (let k = 0; k < 8; k++) {
+      const side = k < 4 ? -1 : 1, i = k % 4;
+      const sway = Math.sin(t * (cr.phase3 ? 9 : 5) + k) * 3;
+      const bx = x + side * 6, by = y - 6 + i * 4;
+      const jx = x + side * (20 + i * 2), jy = y - 18 + i * 9 + sway;
+      const fx = x + side * (26 + i * 3), fy = y - 2 + i * 7 - sway;
+      line(c, Math.round(bx), Math.round(by), Math.round(jx), Math.round(jy), legs);
+      line(c, Math.round(jx), Math.round(jy), Math.round(fx), Math.round(fy), legs);
+      R(c, jx - 1, jy - 1, 2, 2, P.mauve);
+    }
+    for (let py = -12; py <= 12; py++) for (let px = -15; px <= 15; px++) {
+      if ((px / 15) ** 2 + (py / 12) ** 2 <= 1) R(c, x + px, y + 4 + py, 1, 1, body);
+    }
+    if (!flash) {
+      R(c, x - 5, y + 1, 10, 8, P.bone);
+      R(c, x - 4, y + 3, 3, 3, P.ink);
+      R(c, x + 1, y + 3, 3, 3, P.ink);
+      R(c, x - 3, y + 8, 6, 2, P.bone);
+      for (let k = -2; k <= 2; k += 2) R(c, x + k, y + 8, 1, 2, P.ink);
+    }
+    for (let py = -7; py <= 7; py++) for (let px = -9; px <= 9; px++) {
+      if ((px / 9) ** 2 + (py / 7) ** 2 <= 1) R(c, x + px, y - 14 + py, 1, 1, flash ? P.paper : P.dusk);
+    }
+    const blink = Math.floor(t * 2) % 7 === 0;
+    for (let k = 0; k < 8; k++) R(c, x - 7 + k * 2, y - 17 + (k % 2) * 2, 1, blink ? 0 : 2, P.wine3);
+    if (cr.hidden) for (let k = 0; k < 4; k++) R(c, x - 20 + k * 13, y - 26, 1, 12, P.paper);
+  }
+
+  function drawCat(c, x, y, t, moving, fx) {
+    x = Math.round(x);
+    y = Math.round(y);
+    dither(c, x - 5, y - 1, 10, 2, 0.5, P.ink);
+    c.drawImage(CAT[fx < 0 ? 'L' : 'R'][moving ? Math.floor(t * 12) % 2 : 0], x - 7, y - 8);
+  }
+
+  // Doncella fantasma: siempre a medias (parpadea un fotograma de cada dos, como en las consolas)
+  function drawMaid(c, x, y, t) {
+    if (Math.floor(t * 30) % 2) return;
+    x = Math.round(x);
+    y = Math.round(y + Math.sin(t * 3) * 2);
+    R(c, x - 4, y - 22, 8, 7, P.paper);
+    R(c, x - 3, y - 19, 2, 1, P.blue1);
+    R(c, x + 1, y - 19, 2, 1, P.blue1);
+    R(c, x - 5, y - 24, 10, 3, P.bone);
+    for (let k = 0; k < 15; k++) R(c, x - 6 + (k % 2), y - 15 + k, 12 - (k % 2) * 2, 1, k % 3 ? P.blue3 : P.paper);
+    R(c, x - 3, y - 13, 6, 6, P.paper);
+  }
+
+  function drawTrap(c, x, y, sprung) {
+    x = Math.round(x);
+    y = Math.round(y);
+    R(c, x - 5, y - 2, 10, 4, P.stone);
+    R(c, x - 5, y - 2, 10, 1, P.ash);
+    for (let k = -4; k <= 4; k += 2) R(c, x + k, y - (sprung ? 4 : 3), 1, sprung ? 3 : 1, P.ash);
+  }
+
+  function drawWeb(c, x, y, t) {
+    x = Math.round(x);
+    y = Math.round(y);
+    const s = Math.floor(t * 12) % 2;
+    R(c, x - 2, y, 5, 1, P.paper);
+    R(c, x, y - 2, 1, 5, P.paper);
+    if (s) { R(c, x - 2, y - 2, 1, 1, P.bone); R(c, x + 2, y + 2, 1, 1, P.bone); }
+    else { R(c, x + 2, y - 2, 1, 1, P.bone); R(c, x - 2, y + 2, 1, 1, P.bone); }
+  }
+
+  // Fantasma del contrarreloj: tu mejor ruta, como silueta azul que parpadea
+  function drawGhost(c, x, y, fx, fy, t) {
+    if (Math.floor(t * 20) % 2) return;
+    const dir = Math.abs(fx) > Math.abs(fy) + 0.01 ? (fx > 0 ? 'R' : 'L') : fy < 0 ? 'U' : 'D';
+    c.drawImage(tinted(hero[dir][Math.floor(t * 8) % 4], P.blue2), Math.round(x) - 8, Math.round(y) - 15);
+  }
+
+  // Destello del jugador al recibir un mordisco
+  function drawHeroFlash(c, x, y, fx, fy) {
+    const dir = Math.abs(fx) > Math.abs(fy) + 0.01 ? (fx > 0 ? 'R' : 'L') : fy < 0 ? 'U' : 'D';
+    c.drawImage(tinted(hero[dir][0], P.wine4), Math.round(x) - 8, Math.round(y) - 15);
+  }
+
+  // ---- Oscuridad del ático: tramado por bloques de 8×8 alrededor de las fuentes de luz ----
+  function darkness(c, lights, top, height) {
+    for (let by = top; by < top + height; by += 8) {
+      for (let bx = 0; bx < MD.W; bx += 8) {
+        let d = Infinity;
+        for (const l of lights) d = Math.min(d, Math.hypot(bx + 4 - l.x, by + 4 - l.y) - l.r);
+        const level = MD.clamp(d / 28, 0, 1) * 0.9;
+        if (level > 0.05) dither(c, bx, by, 8, 8, level, P.ink);
+      }
+    }
+  }
+
   MD.gfx = {
     canvas, ctx, R, line, dither, box,
-    drawHero, drawRobot, drawNote, drawMosaic, drawArrow, drawAnselmo, drawDoor, drawGrandClock, drawShelfSecret,
-    tallSprite, roomBg, stainLayer, markStains, resetStains, stainSprite, titleBg,
+    drawHero, drawRobot, drawMini, drawNote, drawMosaic, drawArrow, drawAnselmo, drawDoor, drawGrandClock, drawShelfSecret,
+    drawStairsDown, drawMirror, drawCreature, drawCat, drawMaid, drawTrap, drawWeb, drawGhost, drawHeroFlash, darkness,
+    tallSprite, roomBg, stainLayer, markStains, resetStains, stainSprite, clearStainCache, titleBg,
     coinIcon, gearIcon,
   };
 })();

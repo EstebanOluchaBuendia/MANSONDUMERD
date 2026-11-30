@@ -13,3 +13,4 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; }
 .tbtns button { font: 700 18px monospace; color: #f4ece0; background: #3e3140cc; border: 2px solid #7d6a78; border-radius: 50%; touch-action: none; }
 #t-a { width: 84px; height: 84px; background: #8c2a32cc; }
 #t-pause { width: 48px; height: 48px; }
+#t-b { width: 64px; height: 64px; background: #34467acc; }

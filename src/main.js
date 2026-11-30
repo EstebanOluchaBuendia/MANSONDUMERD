@@ -9,6 +9,7 @@
     const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
     acc += dt;
+    MD.input.poll();
     MD.scenes.handle(MD.input.drain());
     while (acc >= STEP) {
       MD.scenes.update(STEP);

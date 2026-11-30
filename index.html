@@ -9,13 +9,14 @@
 </head>
 <body>
 <main id="stage">
-  <canvas id="screen" width="320" height="180" role="img" aria-label="MANSONDUMERD: limpia la mansión antes de medianoche. Flechas o WASD para moverte, Espacio para fregar, Esc para pausar."></canvas>
+  <canvas id="screen" width="320" height="180" role="img" aria-label="MANSONDUMERD: limpia la mansión antes de medianoche. Flechas o WASD para moverte, Espacio para fregar, Mayús para esprintar, M para el plano, Esc para pausar."></canvas>
   <p id="live" class="sr-only" aria-live="polite"></p>
 </main>
 <div id="touch" hidden>
   <div id="joy" aria-label="Joystick"><div id="knob"></div></div>
   <div class="tbtns">
     <button id="t-pause" type="button" aria-label="Pausa">II</button>
+    <button id="t-b" type="button" aria-label="Esprintar">B</button>
     <button id="t-a" type="button" aria-label="Fregar">A</button>
   </div>
 </div>
@@ -27,6 +28,7 @@
 <script src="src/gfx.js"></script>
 <script src="src/state.js"></script>
 <script src="src/input.js"></script>
+<script src="src/creatures.js"></script>
 <script src="src/play.js"></script>
 <script src="src/scenes.js"></script>
 <script src="src/main.js"></script>
