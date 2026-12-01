@@ -433,7 +433,7 @@ Engranajes necesarios para el reloj: 30 de 33. Antes de la torre se pueden conse
 | Reliquia | Coste | Efecto | Mecánica |
 |---|---|---|---|
 | Campanilla de plata | 1 ⚙ | Las escaleras ya descubiertas se abren con el piso al 95 % en vez del 100 % | F2 |
-| Llave de servicio | 1 ⚙ | Atajo permanente Cocina ↔ Galería (montaplatos) | F3 |
+| Llave de servicio | 1 ⚙ | Atajo permanente Cocina ↔ Galería: trampilla del montaplatos en la pared norte de las dos salas. En contrarreloj ahorra pasos, pero la torre exige la mansión entera | F3 |
 | Retrato de Leonor | 1 ⚙ | +10 % de pago por cada mancha | F2 |
 
 Las reliquias no se pueden comprar antes del final: si se gastaran engranajes en ellas, faltarían para el reloj de 5:00 y la torre no se abriría nunca.
@@ -464,7 +464,7 @@ Las reliquias no se pueden comprar antes del final: si se gastaran engranajes en
 | Mejora | Niveles | Efecto | Base | Crec. | Requisito | Mecánica |
 |---|---|---|---|---|---|---|
 | Robot fregador | 6 | Limpia polvo y barro solo: 0,6 trabajo/s, ×1,8 por nivel. **Te sigue entre salas** (arregla T3) | 150 | ×3,0 | — | F1 |
-| Gato Bigotes | 3 | Caza ratas; cada nivel ~25 % de las ratas mueren antes de que llegues | 2.500 | ×3,0 | Piso 2 | F3 |
+| Gato Bigotes | 3 | Persigue y caza todas las ratas de la sala desde el nivel 1 (a las gordas les hace daño); cada nivel corre más (×1 / ×1,31 / ×1,63) | 2.500 | ×3,0 | Piso 2 | F3 |
 | Ejército de robots | 3 | Al completar una sala, se queda un minirrobot que te sigue el resto del bucle (máx. 2/4/8; friega a la mitad que el robot) | 15.000 | ×4,0 | Robot 4 | F2 |
 | Doncella fantasma | 3 | Limpia en paralelo la sala abierta más sucia del piso: 4 trabajo/s, ×2 por nivel (cobra como el robot, sin racha) | 250.000 | ×3,5 | Liberarla (sala 20) · Piso 3 | F2 |
 
@@ -473,10 +473,10 @@ Las reliquias no se pueden comprar antes del final: si se gastaran engranajes en
 | Arma / mejora | Niveles | Efecto | Base | Crec. | Requisito | Mecánica |
 |---|---|---|---|---|---|---|
 | Escoba de combate | 10 | +1 de daño (base 1, 2 golpes/s). Mata con sangre | 300 | ×2,2 | Piso 2 | F3 |
-| Spray insecticida | 4 | +50 % de daño por segundo en cono; las arañas mueren **sin sangre** | 1.500 | ×2,6 | Piso 2 | F3 |
+| Spray insecticida | 4 | Daño de la escoba ×(1 + 0,5 × nivel); las arañas mueren **sin sangre** | 1.500 | ×2,6 | Piso 2 | F3 |
 | Botas de puntera | 1 | Pisotón: mata ratas normales al contacto | 4.000 | — | Escoba 3 | F3 |
 | Trampas | 3 | Cada bucle empieza con 2/4/6 trampas puestas en madrigueras | 8.000 | ×3,0 | Piso 2 | F3 |
-| Tirachinas de jabón | 3 | Ataque a distancia; −40 % de tiempo de persecución por nivel | 12.000 | ×2,6 | Piso 3 | F4 |
+| Tirachinas de jabón | 3 | Al fregar también aciertas a las criaturas a +60/80/100 px (60 % del daño): menos carreras | 12.000 | ×2,6 | Piso 3 | F4 |
 | *Vapor letal* (sinergia) | — | Con Vaporeta 2 + Spray 4: las criaturas pequeñas mueren al tocar el aura y no manchan | gratis | — | Vaporeta 2 + Spray 4 | F4 |
 
 ### 7.8 Rama 💰 Negocio
@@ -915,6 +915,73 @@ Recomendación: **no pasar de F1 hasta que los primeros 15 minutos enganchen**. 
 - **Contrarreloj:** se desbloquea con el final. Mansión completa a 5:00 con las mejoras actuales, cronómetro al centésimo, parciales por piso, récord y **fantasma de la mejor ruta** (se guarda en otra clave de `localStorage`). En este modo no aparecen las notas.
 - **Estadísticas ampliadas:** bichos, notas, minuto de cada piso y de la victoria, récords por sala de los 3 pisos y mejor contrarreloj. El informe JSON los incluye.
 - **Probado** con bots en Edge sin interfaz: partida completa hasta el final, contrarreloj con fantasma, F1 sin cambios (48 monedas en el primer bucle), oscuridad, tinta, opciones, créditos y salas nuevas. Ningún error de consola.
+
+**Auditoría y correcciones (diciembre de 2026):**
+
+*Fallos que afectaban a la partida:*
+- **Lavandería:** la madriguera estaba sobre un lavadero y dos ratas nacían dentro del mueble, así que la sala no se podía completar. Ahora la madriguera está en la columna 14. Además, el juego descarta cualquier madriguera sin suelo debajo y `check-data` lo comprueba.
+- **Victoria:** se guarda en cuanto la torre queda limpia, y no se puede pausar durante la cámara lenta. Si la nota 12 no se había recogido, se recoge sola y se lee en el final.
+- **Tienda:** durante los primeros 0,4 s ignora las compras, para que quien aporrea Espacio al salir del resumen no compre sin querer. Con el dedo, el primer toque en una fila la elige y el segundo compra.
+
+*Mejoras que no hacían lo que decía su texto:*
+- **Llave de servicio:** ahora abre un **montaplatos** (celda `M` en la pared norte de la cocina y de la galería).
+- **Gato, Spray y Tirachinas:** sus textos dicen ahora lo que hacen de verdad (§7.4–7.5).
+- **Vapor letal:** ya no deja manchas al matar.
+- **Efectos sin uso:** se han eliminado del código `catShare`, `chase` y `damage`.
+
+*Contrarreloj:*
+- Los mordiscos suman al tiempo.
+- La Campanilla no cuenta.
+- La torre exige la mansión entera.
+- Los intentos no suman bucles.
+- El fantasma ya no va adelantado.
+- El cronómetro parpadea en los últimos 30 s del límite.
+
+*Guardado:*
+- Al cargar se sanean los tipos y los rangos.
+- Si el guardado es ilegible, se guarda una copia de respaldo y se avisa.
+- Una revisión por guardado impide que una pestaña antigua pise a la que está jugando.
+- Si una pestaña inactiva se cierra sin cambios, no escribe nada.
+- Se avisa si no hay almacenamiento.
+- Si se sale a mitad de un bucle, el bucle queda en la historia (métricas §8.4).
+- La pausa ya no cuenta como tiempo de juego.
+
+*Robustez y entrada:*
+- Un error dentro del bucle principal ya no congela el juego: guarda la partida y lo avisa en pantalla.
+- La ventana sin foco pausa el juego.
+- Audio:
+  - Se desbloquea al soltar el dedo (iOS y Android).
+  - Se reanuda tras una interrupción de iOS.
+  - Se para con la pestaña oculta.
+  - Las canciones se funden al cambiar en vez de solaparse.
+  - El tempo vuelve a 1 con cada canción.
+- Joystick: un solo dedo.
+- Mando: se prefiere el que tiene mapeo estándar.
+- Los controles táctiles aparecen también en portátiles convertibles.
+
+*Rendimiento:*
+- Los fondos de sala se precalculan en los menús, sin tirones al entrar en salas nuevas.
+- La jefa y los nidos se dibujan desde caché.
+- La oscuridad del ático agrupa los bloques: de ~800 rellenos a unas decenas.
+- Menos objetos creados por fotograma.
+
+*Pantalla y accesibilidad:*
+- En móvil en vertical se usa escala fraccionaria cuando la entera desperdicia más del 15 % de la pantalla.
+- Los menús y la tienda se anuncian al lector de pantalla.
+- Los temblores empiezan desactivados si el sistema pide reducir el movimiento.
+
+*Herramientas:*
+- `check-data` comprueba además:
+  - que todo el suelo sea alcanzable;
+  - que las madrigueras y el montaplatos estén bien colocados;
+  - que las puertas midan lo mismo en las dos salas;
+  - que las salas no se solapen en el plano;
+  - que los requisitos no pidan más que el máximo;
+  - que los engranajes alcancen para pagar el reloj;
+  - que cada mejora y cada efecto se use en el juego;
+  - que no falte ningún glifo.
+- `check-assets` detecta cualquier forma de color fuera de la paleta y las pistas que no se pueden analizar.
+- `playtest-report` aguanta informes incompletos.
 
 ---
 

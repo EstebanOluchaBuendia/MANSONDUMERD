@@ -1,5 +1,5 @@
 'use strict';
-// Entrada: teclado, toques/clics en el canvas y controles táctiles (joystick + botones).
+// Entrada: teclado, toques/clics en el canvas, controles táctiles (joystick + botones) y mando.
 (() => {
   const KEYS = {
     ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
@@ -14,16 +14,18 @@
   const queue = [];
   const joy = { x: 0, y: 0 };
 
+  // El navegador solo deja sonar el audio tras un gesto: tecla, clic o *soltar* el dedo
+  // (pulsar con el dedo no cuenta). Se escucha en todos para que el primer toque ya suene.
+  for (const ev of ['keydown', 'pointerup', 'touchend', 'click']) addEventListener(ev, () => MD.audio.init(), true);
+
   addEventListener('keydown', e => {
     const action = KEYS[e.code];
     if (!action || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
-    MD.audio.init();
     if (!e.repeat) queue.push({ type: 'key', action });
     codes.add(e.code);
   });
   addEventListener('keyup', e => codes.delete(e.code));
-  addEventListener('blur', () => { codes.clear(); touchHeld.clear(); joy.x = joy.y = 0; });
 
   const canvas = MD.gfx.canvas;
   canvas.addEventListener('pointerdown', e => {
@@ -34,10 +36,17 @@
 
   // ---- Controles táctiles ----
   const touch = document.getElementById('touch');
-  if (touch && matchMedia('(pointer: coarse)').matches) {
+  let knob = null;
+  const endJoy = () => { joy.x = joy.y = 0; joyPointer = null; if (knob) knob.style.transform = ''; };
+  let joyPointer = null;   // solo el primer dedo que toca el joystick lo mueve
+  let touchReady = false;
+
+  function setupTouch() {
+    if (touchReady || !touch) return;
+    touchReady = true;
     touch.hidden = false;
     const pad = document.getElementById('joy');
-    const knob = document.getElementById('knob');
+    knob = document.getElementById('knob');
     const moveJoy = e => {
       const r = pad.getBoundingClientRect();
       let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2.6);
@@ -49,16 +58,20 @@
       joy.y = dead ? 0 : dy;
       knob.style.transform = `translate(${dx * 36}px, ${dy * 36}px)`;
     };
-    const endJoy = () => { joy.x = joy.y = 0; knob.style.transform = ''; };
-    pad.addEventListener('pointerdown', e => { MD.audio.init(); pad.setPointerCapture(e.pointerId); moveJoy(e); e.preventDefault(); });
-    pad.addEventListener('pointermove', e => { if (pad.hasPointerCapture(e.pointerId)) moveJoy(e); });
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(ev, endJoy);
+    pad.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      if (joyPointer != null) return;
+      joyPointer = e.pointerId;
+      pad.setPointerCapture(e.pointerId);
+      moveJoy(e);
+    });
+    pad.addEventListener('pointermove', e => { if (e.pointerId === joyPointer) moveJoy(e); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(ev, e => { if (e.pointerId === joyPointer) endJoy(); });
 
     const hold = (id, action) => {
       const el = document.getElementById(id);
       el.addEventListener('pointerdown', e => {
         e.preventDefault();
-        MD.audio.init();
         el.setPointerCapture(e.pointerId);
         touchHeld.add(action);
         queue.push({ type: 'key', action });
@@ -69,6 +82,11 @@
     hold('t-b', 'dash');
     hold('t-pause', 'pause');
   }
+  // Pantalla táctil (aunque haya también ratón, como en los portátiles convertibles) o primer toque con el dedo
+  try { if (matchMedia('(any-pointer: coarse)').matches) setupTouch(); } catch { /* sin matchMedia */ }
+  addEventListener('pointerdown', e => { if (e.pointerType === 'touch') setupTouch(); }, true);
+
+  addEventListener('blur', () => { codes.clear(); touchHeld.clear(); endJoy(); });
 
   // ---- Mando (Gamepad API, mapeo estándar) ----
   // A fregar/aceptar · B volver/pausa · X esprint · Y o Select plano · Start pausa · cruceta o stick izquierdo
@@ -76,8 +94,9 @@
   const padHeld = new Set();
   const pad = { x: 0, y: 0 };
   function poll() {
-    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
-    const gp = pads[0];
+    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.connected) : [];
+    // Mejor uno con el mapeo estándar (los botones de PAD solo valen ahí) y que tenga botones
+    const gp = pads.find(p => p.mapping === 'standard' && p.buttons.length >= 16) || pads.find(p => p.buttons.length);
     if (!gp) { padHeld.clear(); pad.x = pad.y = 0; return; }
     const now = new Set();
     gp.buttons.forEach((b, i) => { if (b.pressed && PAD[i]) now.add(PAD[i]); });
@@ -87,7 +106,7 @@
     // el stick también navega los menús
     if (ax < -0.6) now.add('left'); if (ax > 0.6) now.add('right');
     if (ay < -0.6) now.add('up'); if (ay > 0.6) now.add('down');
-    for (const a of now) if (!padHeld.has(a)) { queue.push({ type: 'key', action: a }); MD.audio.init(); }
+    for (const a of now) if (!padHeld.has(a)) queue.push({ type: 'key', action: a });
     padHeld.clear();
     now.forEach(a => padHeld.add(a));
   }
@@ -108,6 +127,8 @@
     axis,
     held,
     drain: () => queue.splice(0),
-    clear: () => { codes.clear(); touchHeld.clear(); },
+    // Al cambiar de escena: fuera los botones táctiles pulsados, pero las teclas que siguen
+    // físicamente pulsadas se conservan (si no, una diagonal mantenida se pierde al salir de la pausa)
+    clear: () => { touchHeld.clear(); },
   };
 })();

@@ -136,7 +136,7 @@
       let line = '';
       for (const word of para.split(' ')) {
         if (!line) line = word;
-        else if ((line + ' ' + word).length <= maxChars) line += ' ' + word;
+        else if (norm(line + ' ' + word).length <= maxChars) line += ' ' + word; // mide como draw (… = 3)
         else { lines.push(line); line = word; }
       }
       lines.push(line);
@@ -144,5 +144,6 @@
     return lines;
   }
 
-  MD.font = { draw, measure, wrap };
+  // has(): ¿hay glifo para este carácter? (lo usa tools/check-data.js para cazar caracteres que saldrían como "?")
+  MD.font = { draw, measure, wrap, norm, has: ch => index.has(ch) };
 })();

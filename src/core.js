@@ -70,8 +70,12 @@
   MD.cost = (u, level) => Math.round(u.base * Math.pow(u.growth, level));
 
   // Anuncios para lectores de pantalla
+  // Se vacía y se escribe en el siguiente instante: así se anuncia también un texto repetido
+  // (comprar dos niveles seguidos de la misma mejora)
   MD.say = text => {
     const el = document.getElementById('live');
-    if (el) el.textContent = text;
+    if (!el) return;
+    el.textContent = '';
+    setTimeout(() => { el.textContent = text; }, 30);
   };
 })();

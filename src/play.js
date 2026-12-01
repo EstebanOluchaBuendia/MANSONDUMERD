@@ -31,8 +31,9 @@
       d.inward = d.cells.map(k => (d.dir === 'N' ? { c: k.c, r: 2 } : d.dir === 'S' ? { c: k.c, r: h - 2 } : d.dir === 'W' ? { c: 1, r: k.r } : { c: w - 2, r: k.r }));
     }
     const find = ch => { const out = []; def.map.forEach((row, r) => [...row].forEach((x, c) => { if (x === ch) out.push({ c, r }); })); return out; };
-    const secret = find('E'), down = find('U');
-    const holes = find('H').map(k => ({ c: k.c, r: 2 }));
+    const secret = find('E'), down = find('U'), lift = find('M');
+    // Las ratas salen a la celda de debajo de la madriguera: solo si es suelo (si no, nacerían dentro de un mueble)
+    const holes = find('H').map(k => ({ c: k.c, r: 2 })).filter(k => '.a'.includes(def.map[2][k.c]));
     const cells = [];
     for (let r = 2; r < h - 1; r++) for (let c = 1; c < w - 1; c++) if ('.a'.includes(def.map[r][c])) cells.push({ c, r });
     return {
@@ -42,6 +43,8 @@
       upArrival: secret.length ? { x: (secret[0].c + 1) * T, y: 2 * T + 14, fx: 0, fy: 1 } : null,
       downCells: down,
       downArrival: down.length ? { x: T + 8, y: (down[0].r + 1) * T + 6, fx: 1, fy: 0 } : null,
+      liftCell: lift.length ? lift[0] : null,
+      liftArrival: lift.length ? { x: lift[0].c * T + 8, y: 2 * T + 14, fx: 0, fy: 1 } : null,
     };
   }
   const ROOMS = MD.ROOMS.map(parseRoom);
@@ -63,6 +66,7 @@
     if (room.noteAfterBoss) ban(room.noteAfterBoss.c, room.noteAfterBoss.r);
     for (const k of room.secretCells) ban(k.c, 2);
     for (const k of room.downCells) ban(1, k.r);
+    if (room.liftCell) ban(room.liftCell.c, 2);
     const cells = room.cells.filter(k => !banned.has(`${k.c},${k.r}`));
     MD.shuffle(cells, rnd);
     const types = [];
@@ -81,17 +85,20 @@
   let helpers = [], particles = [], floaters = [], timers = [], webs = [];
   let banner = null, message = null, dialog = null, transition = null, dash = null, pending = null;
   let shake = 0, animT = 0, scrubbing = false, moving = false, lastScrubSfx = 0, lastHitSfx = 0, lastTick = -1, saveT = 0, showPlan = false;
-  let ghost = null, ghostT = 0, lockMsgT = 0;
+  let ghost = null, lockMsgT = 0, ctxCache = null, towerMemo = null;
 
   const room = () => BY_ID[run.roomId];
   const rstate = id => run.rooms[id || run.roomId];
   const boost = () => (run.fever > 0 ? fx.feverBoost : 1);
-  const alive = id => rstate(id).creatures.filter(c => c.alive).length;
+  const alive = id => { let n = 0; for (const c of rstate(id).creatures) if (c.alive) n++; return n; };
   const shakeOn = () => MD.meta.settings.shake !== false;
+  // Fracción limpia de una sala (una sala sin manchas cuenta como limpia: nada de NaN)
+  const pct = rs => (rs.stains.length ? rs.cleaned / rs.stains.length : 1);
 
   function newRun(mode = 'normal') {
     const meta = MD.meta;
-    meta.stats.loops++;
+    // El contrarreloj no es un bucle de la partida: no cuenta para "Bucle N" ni para las estadísticas
+    if (mode === 'normal') meta.stats.loops++;
     meta.inRun = mode === 'normal';
     fx = MD.effects(lv); // las mejoras no cambian durante el bucle
     const trial = mode === 'trial';
@@ -101,7 +108,7 @@
       rooms: {}, earned: 0, counts: {}, cleaned: 0, roomsCleared: 0, newGears: 0, records: [], kills: 0, bitten: 0,
       streak: 0, bestStreak: 0, lastClean: -9, floorOpen: {}, visited: new Set(['vestibulo']), firstClean: false,
       completions: [], fever: 0, feverCount: 0, dashCd: 0, sealEarned: 0, maidRoom: null,
-      hitstop: 0, slowmo: 0, bossDead: false, won: false, splits: [], ghostLog: [], ghostT: 0,
+      hitstop: 0, slowmo: 0, bossDead: false, won: false, splits: [], ghostLog: [], autoNote: null,
     };
     for (const r of ROOMS) run.rooms[r.id] = makeRoomState(r);
     placeTraps();
@@ -113,7 +120,8 @@
     particles = []; floaters = []; timers = []; webs = [];
     banner = { text: trial ? '¡CONTRARRELOJ!' : 'VESTÍBULO', t: 1.4, small: !trial };
     message = null; dialog = null; transition = null; dash = null; pending = null;
-    shake = 0; lastTick = -1; saveT = 0;
+    shake = 0; lastTick = -1; saveT = 0; lockMsgT = 0; scrubbing = false; moving = false; showPlan = false;
+    ctxCache = null; towerMemo = null;
     ghost = trial ? loadGhost() : null;
     g.resetStains();
     MD.state.save();
@@ -139,8 +147,16 @@
   }
 
   // ---- Colisión por tiles ----
+  // La torre abre a las 23:55 con el ático limpio. En contrarreloj, con la mansión entera limpia
+  // (así la Campanilla y el montaplatos ahorran pasos, pero no permiten saltarse salas).
+  // Se calcula una vez por fotograma: lo consultan cada puerta dibujada y la doncella.
   function towerUnlocked() {
-    return MD.meta.clockLevel >= MD.CLOCK.length - 1 && ROOMS.every(r => r.floor !== 2 || r.towerLock || rstate(r.id).complete);
+    if (towerMemo && towerMemo.t === animT && towerMemo.run === run) return towerMemo.v;
+    const trial = run.mode === 'trial';
+    const v = MD.meta.clockLevel >= MD.CLOCK.length - 1
+      && ROOMS.every(r => r.towerLock || (!trial && r.floor !== 2) || rstate(r.id).complete);
+    towerMemo = { t: animT, run, v };
+    return v;
   }
 
   function doorLocked(rm, door) {
@@ -159,6 +175,7 @@
     if (ch >= '1' && ch <= '9') return !doorOpen(rm, rm.doors[ch]);
     if (ch === 'E') return !run.floorOpen[rm.floor];
     if (ch === 'U') return false;
+    if (ch === 'M') return !lv('llave');
     return true;
   }
 
@@ -258,10 +275,17 @@
   }
 
   function completeRoom(rm) {
-    const rs = rstate(rm.id), meta = MD.meta;
-    if (rs.counted) { rs.complete = true; return; } // ya contada (se ensució y se volvió a limpiar)
+    const rs = rstate(rm.id);
     rs.complete = true;
-    rs.counted = true;
+    // Si ya se contó (se ensució y se volvió a limpiar) no se cobra otra vez, pero el piso,
+    // las escaleras y la victoria se comprueban igual.
+    if (!rs.counted) { rs.counted = true; roomRewards(rm, rs); }
+    floorChecks(rm);
+    MD.state.save();
+  }
+
+  function roomRewards(rm, rs) {
+    const meta = MD.meta;
     run.roomsCleared++;
     const here = rm.id === run.roomId;
     banner = here ? { text: '¡IMPECABLE!', t: 1.6 } : { text: `LA DONCELLA HA LIMPIADO: ${rm.name.toUpperCase()}`, t: 2.2, small: true };
@@ -308,6 +332,10 @@
       rs.decor.push({ kind: 'maid', x: rm.w * T / 2, y: 6 * T, t: 6 });
       timers.push({ t: 1, fn: () => { dialog = { title: MD.MAID_TEXT.title, text: MD.MAID_TEXT.text }; } });
     }
+  }
+
+  function floorChecks(rm) {
+    const meta = MD.meta;
     const floorRooms = ROOMS.filter(r => r.floor === rm.floor);
     if (floorRooms.every(r => rstate(r.id).complete)) {
       if (!run.splits[rm.floor]) run.splits[rm.floor] = run.elapsed;
@@ -317,9 +345,8 @@
         run.newGears += 2;
       }
     }
-    if (rm.towerLock) victory();
+    if (rm.towerLock) { if (!run.won) victory(); }
     else checkStairs(rm.floor);
-    MD.state.save();
   }
 
   // Las escaleras se abren con el piso al 100 % (o al 95 % con la Campanilla, si ya se conocen)
@@ -327,10 +354,11 @@
     if (run.floorOpen[floor] || !ROOMS.some(r => r.floor === floor && r.stairsUp)) return;
     const rooms = ROOMS.filter(r => r.floor === floor);
     const known = MD.meta.stairsFound.includes(floor);
-    if (known && fx.stairsAt < 1) {
+    // La Campanilla no cuenta en contrarreloj: allí hay que dejar la mansión entera impecable
+    if (known && fx.stairsAt < 1 && run.mode !== 'trial') {
       const total = rooms.reduce((a, r) => a + rstate(r.id).stains.length, 0);
       const done = rooms.reduce((a, r) => a + rstate(r.id).cleaned, 0);
-      if (done / total < fx.stairsAt || rooms.some(r => alive(r.id))) return;
+      if ((total ? done / total : 1) < fx.stairsAt || rooms.some(r => alive(r.id))) return;
     } else if (!rooms.every(r => rstate(r.id).complete)) return;
     run.floorOpen[floor] = true;
     timers.push({ t: 1.2, fn: () => {
@@ -358,12 +386,26 @@
     MD.audio.sfx('door');
   }
 
+  // Montaplatos (Llave de servicio): atajo cocina ↔ galería, abierto siempre
+  function takeLift(rm) {
+    const target = BY_ID[rm.lift];
+    transition = { t: 0, phase: 'out', to: target.id, arrival: target.liftArrival };
+    dash = null;
+    MD.audio.sfx('door');
+  }
+
   // ---- Criaturas: daño, muerte, mordiscos ----
   function damageCreature(cr, amount) {
     if (!cr.alive || cr.hidden) return;
     cr.hp -= amount;
     cr.flash = 0.12;
     if (animT - lastHitSfx > 0.12) { lastHitSfx = animT; MD.audio.sfx('hit'); }
+    // Fase 3 de la jefa: cada golpe salpica sangre por la torre
+    if (cr.kind === 'madre' && cr.phase3 && cr.hp > 0 && animT - (cr.lastSplat || 0) > 0.8) {
+      cr.lastSplat = animT;
+      const a = Math.random() * Math.PI * 2, d = 20 + Math.random() * 50;
+      addStain(run.roomId, 'seca', cr.x + Math.cos(a) * d, cr.y + Math.sin(a) * d * 0.7, {});
+    }
     if (cr.hp <= 0) killCreature(run.roomId, cr, { clean: cr.kind === 'arana' && fx.cleanKill });
   }
 
@@ -373,14 +415,16 @@
     const rm = BY_ID[roomId], def = MD.CREATURES[cr.kind];
     run.kills++;
     MD.meta.stats.kills = (MD.meta.stats.kills || 0) + 1;
+    if (rm.floor >= 1) MD.meta.stats.firstFight = true; // ya sabe pelear: fuera la pista
     const big = cr.kind === 'madre';
     const bounty = MD.BOUNTY * MD.FLOOR_MULT[rm.floor] * fx.pay * (big ? 25 : 1);
     earn(bounty);
     if (roomId === run.roomId) {
       floaters.push({ x: cr.x, y: cr.y - 12, text: `+${MD.fmt(bounty)}`, color: P.gold2, t: 1 });
-      run.hitstop = big ? 0.4 : 0.05;
-      if (shakeOn()) shake = big ? 1 : 0.12;
-      MD.audio.sfx(big ? 'roar' : 'squish');
+      // Math.max: las crías que mueren con la jefa no le quitan peso al golpe final
+      run.hitstop = Math.max(run.hitstop, big ? 0.4 : 0.05);
+      if (shakeOn()) shake = Math.max(shake, big ? 1 : 0.12);
+      if (!opts.quiet) MD.audio.sfx(big ? 'roar' : 'squish');
       for (let i = 0; i < (big ? 60 : 10); i++) {
         particles.push({ x: cr.x, y: cr.y - 4, vx: (Math.random() - 0.5) * (big ? 160 : 70), vy: -20 - Math.random() * 40, life: 0.4 + Math.random() * 0.4, color: opts.clean ? P.clean : MD.meta.settings.blood === false ? P.mauve : P.wine3 });
       }
@@ -388,14 +432,17 @@
     const spread = big ? 54 : 12;
     const blood = rm.floor >= 2 ? 'seca' : 'sangre';
     const dirt = cr.kind === 'arana' || cr.kind === 'tejedora' ? 'tela' : rm.floor >= 2 ? 'restos' : 'barro';
-    if (!opts.clean) for (let i = 0; i < def.blood; i++) addStain(roomId, blood, cr.x + (Math.random() - 0.5) * spread, cr.y - 2 + (Math.random() - 0.5) * spread * 0.8, {});
-    for (let i = 0; i < def.dirt; i++) addStain(roomId, dirt, cr.x + (Math.random() - 0.5) * spread, cr.y - 2 + (Math.random() - 0.5) * spread * 0.8, {});
+    // clean = muere sin manchar (spray con arañas, vapor letal, crías de la jefa)
+    if (!opts.clean) {
+      for (let i = 0; i < def.blood; i++) addStain(roomId, blood, cr.x + (Math.random() - 0.5) * spread, cr.y - 2 + (Math.random() - 0.5) * spread * 0.8, {});
+      for (let i = 0; i < def.dirt; i++) addStain(roomId, dirt, cr.x + (Math.random() - 0.5) * spread, cr.y - 2 + (Math.random() - 0.5) * spread * 0.8, {});
+    }
     if (big) {
       run.bossDead = true;
       banner = { text: 'LA TEJEDORA HA CAÍDO', t: 2.5 };
       MD.audio.music('engranajes');
-      // Sus crías se disuelven con ella
-      for (const o of rstate(roomId).creatures) if (o.alive && o !== cr) killCreature(roomId, o, { clean: true });
+      // Sus crías se disuelven con ella (en silencio: el rugido es suyo)
+      for (const o of rstate(roomId).creatures) if (o.alive && o !== cr) killCreature(roomId, o, { clean: true, quiet: true });
     }
     checkRoom(roomId);
   }
@@ -404,6 +451,7 @@
     if (player.inv > 0 || run.won) return;
     run.time -= seconds;
     run.bitten += seconds;
+    if (run.mode === 'trial') run.elapsed += seconds; // en contrarreloj el mordisco suma al tiempo
     player.inv = 1;
     player.flash = 0.4;
     if (slow) player.slow = Math.max(player.slow, slow);
@@ -415,9 +463,11 @@
     MD.audio.sfx('bite');
   }
 
+  // Se crea una vez por sala y bucle (antes, unas diez funciones nuevas en cada fotograma)
   function creatureCtx() {
+    if (ctxCache && ctxCache.run === run && ctxCache.id === run.roomId) { ctxCache.ctx.t = animT; return ctxCache.ctx; }
     const rm = room(), rs = rstate();
-    return {
+    const ctx = {
       list: rs.creatures, player, fx, t: animT,
       blocked: (c, r) => blockedForCreatures(rm, c, r),
       addStain: (type, x, y, opts) => addStain(rm.id, type, x, y, opts),
@@ -429,6 +479,8 @@
       sfx: name => MD.audio.sfx(name),
       thud: () => { if (shakeOn()) shake = 0.15; MD.audio.sfx('door'); },
     };
+    ctxCache = { run, id: rm.id, ctx };
+    return ctx;
   }
 
   function updateWebs(dt) {
@@ -533,8 +585,11 @@
     if (d > 4) {
       const step = Math.min(d, fx.catSpeed * dt);
       const nx = h.x + ((tx - h.x) / d) * step, ny = h.y + ((ty - h.y) / d) * step;
-      if (!blockedForCreatures(rm, Math.floor(nx / T), Math.floor((ny - 3) / T))) { h.x = nx; h.y = ny; }
-      else { h.x += ((tx - h.x) / d) * step * 0.5; }
+      const freeAt = (x, y) => !blockedForCreatures(rm, Math.floor(x / T), Math.floor((y - 3) / T));
+      // Si el paso en diagonal choca, prueba cada eje por separado (nunca atraviesa muebles)
+      if (freeAt(nx, ny)) { h.x = nx; h.y = ny; }
+      else if (freeAt(nx, h.y)) h.x = nx;
+      else if (freeAt(h.x, ny)) h.y = ny;
       h.fx = Math.sign(tx - h.x) || h.fx;
     }
     if (target && d < 8) {
@@ -584,6 +639,7 @@
     player.fy = a.fy;
     helpers.forEach((h, i) => Object.assign(h, { x: a.x - a.fx * (4 + i * 3), y: a.y - a.fy * (4 + i * 3), path: [], target: null, cd: 0.3 + i * 0.05 }));
     particles = [];
+    floaters = [];
     webs = [];
     if (rm.floor > MD.meta.maxFloor) { MD.meta.maxFloor = rm.floor; MD.state.save(); }
     if (rm.floor !== prevFloor) {
@@ -594,7 +650,7 @@
     }
     run.visited.add(id);
     updateMusic();
-    MD.say(`${rm.name}. ${Math.floor((rstate().cleaned / rstate().stains.length) * 100)} por ciento limpio.`);
+    MD.say(`${rm.name}. ${Math.floor(pct(rstate()) * 100)} por ciento limpio.`);
   }
 
   function updateMusic() {
@@ -616,9 +672,19 @@
 
   // ---- Victoria: la torre impecable con la mansión entera limpia ----
   function victory() {
+    const meta = MD.meta;
     run.won = true;
     run.slowmo = 1.4;
     banner = { text: '¡LA MANSIÓN ESTÁ IMPECABLE!', t: 3 };
+    // Se guarda ya: si se cierra el juego durante la cámara lenta, la victoria no se pierde
+    if (!meta.won) { meta.won = true; meta.stats.wonAt = Math.round(meta.stats.playTime); meta.stats.wonLoop = run.loop; }
+    // La última nota aparece al caer la jefa: si no la ha recogido, se la lleva igual (final verdadero)
+    const late = ROOMS.find(r => r.noteAfterBoss);
+    if (run.mode === 'normal' && late && !meta.lore.includes(late.noteAfterBoss.id)) {
+      meta.lore.push(late.noteAfterBoss.id);
+      run.autoNote = late.noteAfterBoss.id;
+    }
+    MD.state.save();
     timers.push({ t: 1.6, fn: () => MD.scenes.toVictory(endRun()) });
   }
 
@@ -697,7 +763,7 @@
     if (message && (message.t -= dt) <= 0) message = null;
     lockMsgT = Math.max(0, lockMsgT - dt);
     shake = Math.max(0, shake - dt);
-    if ((saveT += dt) > 2) { saveT = 0; MD.state.save(); }
+    if ((saveT += dt) > 2) { saveT = 0; saveProgress(); }
   }
 
   function control(dt) {
@@ -732,6 +798,7 @@
     if (ch >= '1' && ch <= '9' && doorOpen(rm, rm.doors[ch])) { startTransition(rm.doors[ch]); return; }
     if (ch === 'E' && run.floorOpen[rm.floor]) { takeStairs(rm, true); return; }
     if (ch === 'U') { takeStairs(rm, false); return; }
+    if (ch === 'M' && rm.lift && lv('llave')) { takeLift(rm); return; }
     // Avisar si se empuja la puerta cerrada de la torre
     const ahead = rm.map[Math.floor((player.y - 3 + player.fy * 10) / T)];
     const aheadCh = ahead && ahead[Math.floor((player.x + player.fx * 8) / T)];
@@ -775,10 +842,15 @@
           if (!near && Math.floor(animT * 8) % 2) particles.push({ x: tipX + (cr.x - tipX) * Math.random(), y: tipY + (cr.y - 4 - tipY) * Math.random(), vx: 0, vy: 0, life: 0.15, color: P.paper });
         }
       }
-      const targets = rs.stains
-        .filter(s => s.remaining > 0 && Math.hypot(s.x - tipX, s.y - tipY) <= fx.radius)
-        .sort((a, b) => Math.hypot(a.x - tipX, a.y - tipY) - Math.hypot(b.x - tipX, b.y - tipY))
-        .slice(0, fx.targets);
+      // Las fx.targets manchas más cercanas dentro del radio (distancia al cuadrado, sin ordenar todo)
+      const r2 = fx.radius * fx.radius, near = [];
+      for (const s of rs.stains) {
+        if (s.remaining <= 0) continue;
+        const d2 = (s.x - tipX) ** 2 + (s.y - tipY) ** 2;
+        if (d2 <= r2) near.push({ s, d2 });
+      }
+      if (near.length > fx.targets) near.sort((a, b) => a.d2 - b.d2);
+      const targets = near.slice(0, fx.targets).map(n => n.s);
       for (const s of targets) work(s, power * dt, 'player');
       if (targets.length && animT - lastScrubSfx > 0.16) { lastScrubSfx = animT; MD.audio.sfx('scrub'); }
     }
@@ -786,14 +858,16 @@
 
   // ---- Contrarreloj: fantasma de la mejor ruta ----
   function loadGhost() {
-    try { return JSON.parse(localStorage.getItem(GHOST_KEY)); } catch { return null; }
+    try {
+      const g0 = JSON.parse(localStorage.getItem(GHOST_KEY));
+      return g0 && Array.isArray(g0.frames) ? g0 : null;
+    } catch { return null; }
   }
 
+  // Un fotograma cada 0,1 s: el fotograma k es la posición en el instante k/10 (se graba antes de avanzar)
   function recordGhost(dt) {
     if (run.mode !== 'trial' || run.won) return;
-    run.ghostT += dt;
-    while (run.ghostT >= 0.1) {
-      run.ghostT -= 0.1;
+    while (run.ghostLog.length <= run.elapsed * 10) {
       run.ghostLog.push([ROOM_INDEX[run.roomId], Math.round(player.x), Math.round(player.y), Math.sign(player.fx) + 1, Math.sign(player.fy) + 1]);
     }
   }
@@ -834,11 +908,12 @@
       if (ch === 'E' && !rm.mirror) g.drawShelfSecret(c, col * T + ox, T + oy, open, t, found);
     });
     if (rm.mirror && rm.secret) g.drawMirror(c, rm.secret.c * T + ox, T + oy, open, t);
+    if (rm.liftCell) g.drawLift(c, rm.liftCell.c * T + ox, T + oy, lv('llave') > 0, t);
     if (rm.mosaic && rs.complete) g.drawMosaic(c, 18 * T + ox, 9 * T + oy);
 
     c.drawImage(g.stainLayer(rm, rs.stains), ox, oy);
     const left = rs.stains.length - rs.cleaned;
-    if (!rs.complete && rs.cleaned / rs.stains.length >= 0.9 && Math.floor(t * 2.5) % 2) {
+    if (!rs.complete && pct(rs) >= 0.9 && Math.floor(t * 2.5) % 2) {
       for (const s of rs.stains) if (s.remaining > 0) {
         for (const [dx, dy] of [[-7, -7], [6, -7], [-7, 6], [6, 6]]) g.R(c, s.x + ox + dx, s.y + oy + dy, 2, 1, P.gold2);
       }
@@ -906,7 +981,7 @@
       g.R(c, player.x + ox - 6, player.y + oy + 2, Math.round(12 * (1 - run.dashCd / fx.dashCooldown)), 2, P.blue2);
     }
 
-    if (lv('brujula') && !rs.complete && rs.cleaned / rs.stains.length >= 0.8) {
+    if (lv('brujula') && !rs.complete && pct(rs) >= 0.8) {
       let best = null, bd = Infinity;
       for (const s of rs.stains) if (s.remaining > 0) { const d = Math.hypot(s.x - player.x, s.y - player.y); if (d < bd) { bd = d; best = s; } }
       if (best && bd > 20) g.drawArrow(c, player.x + ox, player.y - 8 + oy, Math.atan2(best.y - player.y + 8, best.x - player.x), P.gold2);
@@ -969,7 +1044,6 @@
 
     renderHud(c, rm, rs, left);
     if (dialog) renderDialog(c);
-    if (rm.floor >= 1 && alive(rm.id) && !meta.stats.firstFight && run.kills > 0) meta.stats.firstFight = true;
   }
 
   // Plano del piso actual: % de cada sala, sala actual, escaleras conocidas y dónde está la doncella
@@ -988,14 +1062,14 @@
     for (const r of rooms) {
       const rs = rstate(r.id);
       const [px, py, pw, ph] = r.plan.map(v => v * s);
-      const pct = rs.cleaned / rs.stains.length;
+      const done = pct(rs);
       g.R(c, x + px, y + py, pw, ph, rs.complete ? P.green0 : P.shadow);
-      g.R(c, x + px, y + py + ph - 3, Math.round(pw * pct), 3, rs.complete ? P.clean : P.gold1);
+      g.R(c, x + px, y + py + ph - 3, Math.round(pw * done), 3, rs.complete ? P.clean : P.gold1);
       if (r.id === run.roomId && Math.floor(animT * 3) % 2 === 0) {
         g.R(c, x + px, y + py, pw, 1, P.gold2); g.R(c, x + px, y + py + ph - 1, pw, 1, P.gold2);
         g.R(c, x + px, y + py, 1, ph, P.gold2); g.R(c, x + px + pw - 1, y + py, 1, ph, P.gold2);
       }
-      if (!compact || pw >= 24) font.draw(c, `${Math.floor(pct * 100)}%`, x + px + pw / 2, y + py + 4, rs.complete ? P.clean : P.bone, { align: 'center' });
+      if (!compact || pw >= 24) font.draw(c, `${Math.floor(done * 100)}%`, x + px + pw / 2, y + py + 4, rs.complete ? P.clean : P.bone, { align: 'center' });
       if (r.stairsUp && MD.meta.stairsFound.includes(floor)) font.draw(c, '↑', x + px + pw - 6, y + py + 4, run.floorOpen[floor] ? P.gold2 : P.mauve);
       if (r.stairsDown) font.draw(c, '↓', x + px + 1, y + py + 4, P.mauve);
       if (alive(r.id) && pw >= 16) g.R(c, x + px + pw - 4, y + py + ph - 7, 2, 2, P.wine3);
@@ -1012,7 +1086,9 @@
     if (run.mode === 'trial') {
       const e = run.elapsed;
       const txt = `${Math.floor(e / 60)}:${String(Math.floor(e % 60)).padStart(2, '0')}.${String(Math.floor((e % 1) * 100)).padStart(2, '0')}`;
-      font.draw(c, txt, 4, 4, P.clean, { scale: 2, shadow: P.ink });
+      // El contrarreloj también tiene límite (5:00 menos los mordiscos): parpadea en los últimos 30 s
+      const late = run.time <= 30;
+      font.draw(c, txt, 4, 4, late && Math.floor(animT * 4) % 2 ? P.wine4 : late ? P.wine3 : P.clean, { scale: 2, shadow: P.ink });
     } else {
       font.draw(c, MD.clockText(run.time), 4, 4, urgent && Math.floor(animT * 4) % 2 ? P.wine4 : urgent ? P.wine3 : player.flash > 0 ? P.wine4 : P.gold2, { scale: 2, shadow: P.wine0 });
     }
@@ -1020,18 +1096,18 @@
     font.draw(c, MD.fmt(meta.coins), 115, 3, P.gold3);
     c.drawImage(g.gearIcon, 106, 11);
     font.draw(c, String(meta.gears), 115, 11, P.bone);
-    const pct = Math.floor((rs.cleaned / rs.stains.length) * 100);
+    const percent = Math.floor(pct(rs) * 100);
     const bugs = alive(rm.id);
-    const status = rs.complete ? '100 %' : bugs ? `BICHOS ${bugs}` : pct >= 90 ? `QUEDAN ${left}` : `${pct} %`;
+    const status = rs.complete ? '100 %' : bugs ? `BICHOS ${bugs}` : percent >= 90 ? `QUEDAN ${left}` : `${percent} %`;
     // El nombre se recorta para no pisar el estado de la sala
     const space = Math.floor((316 - 168 - font.measure(status) - 6) / 6);
     let name = rm.name;
     if (name.length > space) name = name.replace('Cuarto de los ', '').replace('Cuarto de las ', '').replace('Cuarto del ', '').replace('Cuarto de ', '').replace('Dormitorio ', 'Dorm. ').replace(' de retratos', '').replace('Sala de ', '');
     if (name.length > space) name = name.slice(0, space - 1) + '.';
     font.draw(c, name, 168, 3, P.bone);
-    font.draw(c, status, 316, 3, rs.complete ? P.clean : bugs ? P.wine4 : pct >= 90 ? P.gold2 : P.ash, { align: 'right' });
+    font.draw(c, status, 316, 3, rs.complete ? P.clean : bugs ? P.wine4 : percent >= 90 ? P.gold2 : P.ash, { align: 'right' });
     g.R(c, 168, 12, 148, 4, P.dusk);
-    g.R(c, 168, 12, Math.round(148 * (rs.cleaned / rs.stains.length)), 4, rs.complete ? P.clean : P.gold1);
+    g.R(c, 168, 12, Math.round(148 * pct(rs)), 4, rs.complete ? P.clean : P.gold1);
   }
 
   function renderDialog(c) {
@@ -1046,14 +1122,27 @@
     font.draw(c, 'ESPACIO: SEGUIR', MD.W / 2, y + h - 10, dialog.note ? P.mauve : P.ash, { align: 'center' });
   }
 
+  // Registro del bucle para las métricas de las pruebas (§8.4). Se guarda también a mitad de bucle
+  // (meta.runSnap): si el juego se cierra sin llegar a medianoche, el bucle no se pierde de la historia.
+  function snapshot() {
+    const meta = MD.meta;
+    return {
+      loop: run.loop, clock: run.duration, used: Math.round(run.elapsed), rooms: run.roomsCleared,
+      earned: Math.round(run.earned), gears: run.newGears, streak: run.bestStreak, at: Math.round(meta.stats.playTime), buys: [],
+    };
+  }
+
+  function saveProgress() {
+    if (run && run.mode === 'normal' && MD.meta.inRun) MD.meta.runSnap = snapshot();
+    MD.state.save();
+  }
+
   function endRun() {
     const meta = MD.meta;
     meta.inRun = false;
+    delete meta.runSnap;
     if (run.mode === 'normal') {
-      meta.stats.history.push({
-        loop: run.loop, clock: run.duration, used: Math.round(run.elapsed), rooms: run.roomsCleared,
-        earned: Math.round(run.earned), gears: run.newGears, streak: run.bestStreak, at: Math.round(meta.stats.playTime), buys: [],
-      });
+      meta.stats.history.push(snapshot());
       if (meta.stats.history.length > 300) meta.stats.history.shift();
     }
     let trialRecord = false;
@@ -1074,7 +1163,7 @@
       mode: run.mode, loop: run.loop, earned: run.earned, counts: { ...run.counts }, cleaned: run.cleaned,
       roomsCleared: run.roomsCleared, newGears: run.newGears, records: run.records.slice(), kills: run.kills, bitten: run.bitten,
       bestStreak: run.bestStreak, floorOpen: !!run.floorOpen[0], floorOpen1: !!run.floorOpen[1], sealEarned: run.sealEarned, feverCount: run.feverCount,
-      won: run.won, elapsed: run.elapsed, splits: run.splits.slice(), trialRecord, maxFloor: Math.max(...[...run.visited].map(id => BY_ID[id].floor)),
+      won: run.won, elapsed: run.elapsed, timeLeft: run.time, splits: run.splits.slice(), trialRecord, autoNote: run.autoNote, maxFloor: Math.max(...[...run.visited].map(id => BY_ID[id].floor)),
     };
   }
 
@@ -1092,7 +1181,14 @@
     checkRoom(id);
   }
 
+  // Pinta por adelantado el fondo de una sala por llamada (en menús): sin tirones al entrar en salas nuevas
+  let warmI = 0;
+  function prewarm() {
+    if (warmI < ROOMS.length) g.roomBg(ROOMS[warmI++]);
+  }
+
   MD.play = {
+    prewarm,
     newRun,
     update,
     render,
@@ -1100,6 +1196,9 @@
     drawPlan,
     tryDash,
     togglePlan,
+    saveProgress,
+    won: () => Boolean(run && run.won),
+    autoNote: () => (run ? run.autoNote : null),
     hasDialog: () => Boolean(dialog),
     closeDialog: () => { dialog = null; MD.audio.sfx('select'); },
     floor: () => (run ? room().floor : 0),

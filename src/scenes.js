@@ -13,11 +13,14 @@
   function go(name, data = {}) {
     current = name;
     t = 0;
+    regions = []; // las zonas táctiles de la escena anterior ya no valen
     MD.input.clear();
     if (SC[name].enter) SC[name].enter(data);
   }
 
   const region = (x, y, w, h, fn) => regions.push({ x, y, w, h, fn });
+  // Lectores de pantalla: anuncia la opción elegida al moverse por un menú
+  const announce = label => MD.say(String(label).toLowerCase());
 
   function applySettings() {
     const s = MD.meta.settings;
@@ -33,8 +36,8 @@
   // Menú vertical genérico
   function menuKey(scene, a) {
     const items = scene.items();
-    if (a === 'up') { scene.sel = (scene.sel + items.length - 1) % items.length; MD.audio.sfx('move'); }
-    else if (a === 'down') { scene.sel = (scene.sel + 1) % items.length; MD.audio.sfx('move'); }
+    if (a === 'up') { scene.sel = (scene.sel + items.length - 1) % items.length; MD.audio.sfx('move'); announce(items[scene.sel].label); }
+    else if (a === 'down') { scene.sel = (scene.sel + 1) % items.length; MD.audio.sfx('move'); announce(items[scene.sel].label); }
     else if (a === 'confirm' || a === 'action') { MD.audio.sfx('select'); items[scene.sel].fn(); }
   }
 
@@ -90,7 +93,10 @@
       }
       this.flash = Math.max(0, this.flash - dt);
     },
-    key(a) { menuKey(this, a); },
+    key(a) {
+      if (a === 'back' && this.confirm) { this.confirm = false; this.sel = 0; MD.audio.sfx('move'); return; }
+      menuKey(this, a);
+    },
     render(c) {
       c.drawImage(g.titleBg(), 0, 0);
       if (this.flash > 0 && MD.meta.settings.shake !== false) {
@@ -103,21 +109,38 @@
       text(c, 'TREINTA SEGUNDOS PARA MEDIANOCHE. PARA SIEMPRE.', MD.W / 2, 44, P.ash, { align: 'center' });
       const n = this.items().length;
       const y0 = 172 - n * 12 - 4;
-      g.dither(c, MD.W / 2 - 80, y0 - 6, 160, n * 12 + 8, 0.75, P.ink);
+      // Fondo sólido: con tramado se colaban las ventanas encendidas entre las letras
+      g.R(c, MD.W / 2 - 80, y0 - 6, 160, n * 12 + 8, P.ink);
+      g.dither(c, MD.W / 2 - 84, y0 - 6, 4, n * 12 + 8, 0.5, P.ink);
+      g.dither(c, MD.W / 2 + 80, y0 - 6, 4, n * 12 + 8, 0.5, P.ink);
       if (this.confirm) text(c, '¿BORRAR TODO EL PROGRESO?', MD.W / 2, y0 - 16, P.wine4, { align: 'center', shadow: P.ink });
       drawMenu(c, this, y0, MD.W / 2, 12);
       const notice = MD.state.notice();
       if (notice) text(c, notice, MD.W / 2, 60, P.clean, { align: 'center', shadow: P.ink });
+      else if (!MD.state.canSave()) text(c, 'SIN ALMACENAMIENTO: EL PROGRESO NO SE GUARDARÁ', MD.W / 2, 60, P.wine4, { align: 'center', shadow: P.ink });
+      else if (MD.state.stale()) text(c, 'OTRA PESTAÑA TIENE LA PARTIDA: ESTA NO GUARDA', MD.W / 2, 60, P.wine4, { align: 'center', shadow: P.ink });
+      // Un botón de mando no cuenta como gesto para el navegador: el sonido necesita una tecla o un clic
+      else if (!MD.audio.running() && padConnected()) text(c, 'CON MANDO: PULSA UNA TECLA O HAZ CLIC PARA OÍRLO', MD.W / 2, 60, P.ash, { align: 'center', shadow: P.ink });
       if (MD.meta.won) text(c, '* MANSIÓN LIMPIA *', MD.W - 4, MD.H - 9, P.gold2, { align: 'right' });
       text(c, VERSION, 4, MD.H - 9, P.mauve);
     },
+  };
+
+  const padConnected = () => {
+    try { return [...(navigator.getGamepads ? navigator.getGamepads() : [])].some(p => p && p.connected); } catch { return false; }
   };
 
   function continueGame() {
     MD.state.clearNotice();
     if (MD.meta.inRun) {
       // Se cerró a mitad de un bucle: dieron las doce mientras no estabas.
+      // El bucle cuenta en la historia (métricas §8.4) con lo que llevaba hecho.
       MD.meta.inRun = false;
+      if (MD.meta.runSnap) {
+        MD.meta.stats.history.push(MD.meta.runSnap);
+        if (MD.meta.stats.history.length > 300) MD.meta.stats.history.shift();
+        delete MD.meta.runSnap;
+      }
       MD.state.save();
       go('shop', { notice: 'MIENTRAS NO ESTABAS, DIERON LAS DOCE.' });
     } else go('shop');
@@ -159,33 +182,39 @@
 
   // ---- Juego ----
   SC.play = {
-    update(dt) { MD.play.update(dt); },
+    update(dt) {
+      MD.play.update(dt);
+      if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) MD.play.prewarm(); // un fondo cada medio segundo
+    },
     key(a) {
       if (MD.play.hasDialog()) {
         if (['confirm', 'action', 'back', 'tap'].includes(a)) MD.play.closeDialog();
         return;
       }
-      if (a === 'pause' || a === 'back') go('pause');
+      // Durante la cámara lenta de la victoria no se pausa: el final llega en 1,6 s
+      if (a === 'pause' || a === 'back') { if (!MD.play.won()) go('pause'); }
       else if (a === 'dash') MD.play.tryDash();
       else if (a === 'map') MD.play.togglePlan();
     },
     render(c) {
       MD.play.render(c, false);
-      region(160, 0, 160, MD.HUD, () => MD.play.togglePlan()); // en el móvil: tocar el HUD abre el plano
+      // en el móvil: tocar el HUD abre el plano (con una nota abierta, el toque la cierra)
+      if (!MD.play.hasDialog()) region(160, 0, 160, MD.HUD, () => MD.play.togglePlan());
     },
   };
 
   // ---- Pausa ----
   SC.pause = {
-    enter() { this.sel = 0; MD.state.save(); },
+    enter() { this.sel = 0; MD.play.saveProgress(); },
     items() {
       const trial = MD.play.mode() === 'trial';
       return [
         { label: 'CONTINUAR', fn: () => go('play') },
-        { label: trial ? 'ABANDONAR CONTRARRELOJ' : 'TOCAR LAS DOCE YA', fn: () => toMidnight() },
+        { label: trial ? 'ABANDONAR' : 'TOCAR LAS DOCE YA', fn: () => toMidnight() },
         { label: 'OPCIONES', fn: () => go('options', { back: 'pause' }) },
         { label: 'ESTADÍSTICAS', fn: () => go('stats', { back: 'pause' }) },
-        { label: 'GUARDAR Y SALIR', fn: () => go('title') },
+        // El bucle no se puede reanudar (todo se regenera): salir cierra el bucle con lo cobrado
+        { label: 'SALIR AL TÍTULO', fn: () => { MD.play.endRun(); go('title'); } },
       ];
     },
     key(a) {
@@ -223,7 +252,9 @@
       ];
     },
     key(a) {
-      if (a === 'back') { if (this.help) this.help = false; else go(this.back); return; }
+      // La ayuda de controles se cierra con cualquier botón o toque (no tiene menú)
+      if (this.help) { if (['back', 'confirm', 'action', 'tap', 'pause'].includes(a)) { this.help = false; MD.audio.sfx('move'); } return; }
+      if (a === 'back') { go(this.back); return; }
       menuKey(this, a);
     },
     render(c) {
@@ -239,7 +270,7 @@
           ['EMPEZAR (TIENDA)', 'R'],
         ];
         rows.forEach(([a, b], i) => { text(c, a, 14, 36 + i * 16, P.gold3); text(c, b, 14, 44 + i * 16, P.ash); });
-        text(c, 'ESC: VOLVER', MD.W / 2, 168, P.mauve, { align: 'center' });
+        text(c, 'ESC O TOCAR: VOLVER', MD.W / 2, 168, P.mauve, { align: 'center' });
         return;
       }
       drawMenu(c, this, 40, MD.W / 2, 15);
@@ -287,7 +318,7 @@
       this.s = s;
       this.reveal = 0;
       const lines = [];
-      if (s.mode === 'trial') lines.push(['Contrarreloj', 'TIEMPO AGOTADO']);
+      if (s.mode === 'trial') lines.push(['Contrarreloj', s.timeLeft > 0 ? 'ABANDONADO' : 'TIEMPO AGOTADO']);
       const counts = Object.entries(MD.STAINS).filter(([type]) => s.counts[type]).map(([type, st]) => `${st.name} ×${s.counts[type]}`);
       for (let i = 0; i < counts.length; i += 2) lines.push([counts.slice(i, i + 2).join('   '), '']);
       lines.push(['Salas impecables', String(s.roomsCleared)]);
@@ -297,7 +328,13 @@
       if (s.feverCount) lines.push(['Fiebres de limpieza', String(s.feverCount)]);
       if (s.sealEarned) lines.push(['Sellos de impecable', `${MD.fmt(s.sealEarned)} $`]);
       if (s.newGears) lines.push(['Engranajes nuevos', `+${s.newGears} @`]);
-      for (const r of s.records.slice(0, 2)) lines.push([`Récord: ${r.name}`, MD.fmtTime(r.t) + (r.prev != null ? ` (antes ${MD.fmtTime(r.prev)})` : '')]);
+      // La fila mide 38 caracteres: el nombre de la sala se recorta para que quepa el «antes»
+      for (const r of s.records.slice(0, 2)) {
+        const value = MD.fmtTime(r.t) + (r.prev != null ? ` (antes ${MD.fmtTime(r.prev)})` : '');
+        let label = `Récord: ${r.name}`;
+        if (label.length + value.length + 1 > 38) label = label.slice(0, 38 - value.length - 2) + '.';
+        lines.push([label, value]);
+      }
       lines.push(['Cobrado en este bucle', `${MD.fmt(s.earned)} $`]);
       this.lines = lines.slice(-9);
       const pool = anselmoSays(s);
@@ -349,7 +386,10 @@
       this.i = 0;
       this.shown = 0;
       const all = MD.meta.lore.length >= MD.NOTE_COUNT;
-      this.cards = [...MD.ENDING, all ? MD.ENDING_TRUE : MD.ENDING_NORMAL];
+      // La última nota, si se la llevó al ganar sin haberla leído, se lee aquí
+      const late = s.autoNote && MD.NOTES[s.autoNote];
+      const noteCard = late ? [`${late.title.toUpperCase()}: «${late.text}»`] : [];
+      this.cards = [...MD.ENDING, ...noteCard, all ? MD.ENDING_TRUE : MD.ENDING_NORMAL];
       this.trueEnding = all;
       MD.audio.music(null);
       MD.say('La mansión está impecable. Suenan las doce.');
@@ -456,11 +496,15 @@
       const ok = meta.coins >= coins && meta.gears >= gears;
       return { ...info, coins, gears, state: ok ? 'ok' : 'poor', effect: `BUCLE ${MD.fmtTime(MD.CLOCK[l])} → ${MD.fmtTime(MD.CLOCK[l + 1])}` };
     }
+    const hiddenNode = x => (x.gate || 0) > meta.maxFloor || (x.need && x.need !== 'floor0' && !needMet(x.need));
     if (u.info) {
+      // Una sinergia no se enseña mientras alguno de sus requisitos siga oculto ("? ? ? ?")
+      const reqs = Object.keys(u.req).map(id => MD.UPGRADES.find(x => x.id === id));
+      if (reqs.some(hiddenNode)) return { u, name: '? ? ? ?', state: 'locked', effect: 'REQUIERE: DESCUBRIR MÁS MEJORAS', desc: 'Todavía no sabes qué hay aquí.' };
       const on = reqMet(u.req);
-      return { u, name: u.name, state: on ? 'max' : 'req', effect: on ? 'ACTIVA' : `REQUIERE ${reqText(u.req)}`, desc: u.desc };
+      return { u, name: u.name, state: on ? 'max' : 'req', effect: on ? 'ACTIVA' : `REQUIERE ${u.short || reqText(u.req)}`, desc: u.desc };
     }
-    const hidden = (u.gate || 0) > meta.maxFloor || (u.need && u.need !== 'floor0' && !needMet(u.need));
+    const hidden = hiddenNode(u);
     if (hidden) {
       const why = (u.gate || 0) > meta.maxFloor ? `LLEGAR ${FLOOR_NAMES[u.gate]}` : NEED_TEXT[u.need];
       return { u, name: '? ? ? ?', state: 'locked', effect: `REQUIERE: ${why}`, desc: 'Todavía no sabes qué hay aquí.' };
@@ -509,8 +553,11 @@
   }
 
   const ROWS = 4, ROW_H = 24, LIST_Y = 38;
+  // Al entrar en la tienda se ignoran las compras un instante (quien aporrea Espacio para saltar
+  // el resumen no compra sin querer) y, con el dedo, la primera pulsación en una fila solo la elige.
+  const SHOP_GRACE = 0.4;
   SC.shop = {
-    enter(d) { this.tab = 0; this.sel = 0; this.scroll = 0; this.notice = d.notice || ''; MD.audio.music('vals'); },
+    enter(d) { this.tab = 0; this.sel = 0; this.scroll = 0; this.armed = -1; this.notice = d.notice || ''; MD.audio.music('vals'); },
     items() {
       const tab = MD.TABS[this.tab].id;
       return tab === 'reloj' ? [MD.CLOCK_ITEM, ...MD.UPGRADES.filter(u => u.tab === 'reloj')] : MD.UPGRADES.filter(u => u.tab === tab);
@@ -519,18 +566,30 @@
       this.tab = (i + MD.TABS.length) % MD.TABS.length;
       this.sel = 0;
       this.scroll = 0;
+      this.armed = -1;
       MD.audio.sfx('move');
+      MD.say(`Rama ${MD.TABS[this.tab].name.toLowerCase()}`);
+    },
+    // Lectores de pantalla: nombre, efecto y precio de la fila elegida
+    announceSel() {
+      const items = this.items();
+      if (this.sel >= items.length) { announce('Empezar el bucle'); return; }
+      const info = itemInfo(items[this.sel]);
+      const price = [info.coins != null ? `${MD.fmt(info.coins)} monedas` : '', info.gears != null ? `${info.gears} engranajes` : ''].filter(Boolean).join(' y ');
+      announce(`${info.name}. ${info.effect}. ${price}`);
     },
     key(a) {
       const n = this.items().length; // la fila n es el botón de empezar
+      const ready = t >= SHOP_GRACE;
       if (a === 'left' || a === 'right') this.setTab(this.tab + (a === 'left' ? -1 : 1));
-      else if (a === 'up') { this.sel = (this.sel + n) % (n + 1); MD.audio.sfx('move'); }
-      else if (a === 'down') { this.sel = (this.sel + 1) % (n + 1); MD.audio.sfx('move'); }
-      else if (a === 'start') { MD.audio.sfx('select'); startLoop(); return; }
+      else if (a === 'up') { this.sel = (this.sel + n) % (n + 1); MD.audio.sfx('move'); this.announceSel(); }
+      else if (a === 'down') { this.sel = (this.sel + 1) % (n + 1); MD.audio.sfx('move'); this.announceSel(); }
+      else if (a === 'start') { if (!ready) return; MD.audio.sfx('select'); startLoop(); return; }
       else if (a === 'confirm' || a === 'action') {
+        if (!ready) return;
         if (this.sel === n) { MD.audio.sfx('select'); startLoop(); return; }
         buy(itemInfo(this.items()[this.sel]));
-      } else if (a === 'back') { go('title'); return; }
+      } else if (a === 'back' || a === 'pause') { go('title'); return; } // II táctil = volver (al título están las opciones)
       if (this.sel < n) this.scroll = MD.clamp(this.scroll, this.sel - ROWS + 1, this.sel);
     },
     render(c) {
@@ -551,8 +610,7 @@
         g.R(c, x, 24, w, 11, sel ? P.wine1 : P.shadow);
         if (sel) g.R(c, x, 34, w, 1, P.gold2);
         text(c, tab.name, x + 4, 26, allLocked ? P.stone : sel ? P.gold2 : P.ash);
-        const idx = i;
-        region(x, 24, w, 11, () => this.setTab(idx));
+        region(x, 24, w, 11, () => this.setTab(i));
         x += w + 3;
       });
       const items = this.items();
@@ -575,7 +633,11 @@
           if (info.gears != null) parts.push(`${info.gears} @`);
           text(c, parts.join('  '), 306, y + 13, info.state === 'ok' ? P.gold3 : P.wine4, { align: 'right' });
         }
-        region(4, y, 306, ROW_H - 2, () => { if (this.sel === i) buy(itemInfo(u)); else { this.sel = i; MD.audio.sfx('move'); } });
+        // Con el dedo: primer toque elige la fila, segundo toque (en la misma fila) compra
+        region(4, y, 306, ROW_H - 2, () => {
+          if (this.sel === i && this.armed === i && t >= SHOP_GRACE) buy(itemInfo(u));
+          else { this.sel = i; this.armed = i; MD.audio.sfx('move'); this.announceSel(); }
+        });
       });
       if (items.length > ROWS) {
         const h = ROWS * ROW_H - 2;
@@ -598,7 +660,7 @@
       const bw = font.measure(label) + 24;
       g.box(c, MD.W / 2 - bw / 2, 164, bw, 15, startSel ? P.wine2 : P.wine1, startSel ? P.gold2 : P.gold0);
       text(c, label, MD.W / 2, 168, startSel ? P.gold3 : P.bone, { align: 'center' });
-      region(MD.W / 2 - bw / 2, 164, bw, 15, () => { MD.audio.sfx('select'); startLoop(); });
+      region(MD.W / 2 - bw / 2, 164, bw, 15, () => { if (t < SHOP_GRACE) return; MD.audio.sfx('select'); startLoop(); });
     },
   };
 
@@ -635,8 +697,11 @@
     const a = document.createElement('a');
     a.href = url;
     a.download = `mansondumerd-informe-${Date.now()}.json`;
+    a.style.display = 'none';
+    document.body.appendChild(a); // algunos navegadores solo descargan enlaces que están en la página
     a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000); // margen para descargas lentas (Safari/iOS)
     MD.audio.sfx('buy');
   }
 
@@ -675,7 +740,7 @@
         text(c, label, 8, 26 + i * 9, P.bone);
         text(c, value, 180, 26 + i * 9, P.gold3, { align: 'right' });
       });
-      const floor = (this.page + 0) % 3;
+      const floor = this.page;
       text(c, `RÉCORDS · ${MD.FLOOR_NAMES[floor].toUpperCase()}`, 252, 26, P.gold2, { align: 'center' });
       MD.ROOMS.filter(r => r.floor === floor).forEach((r, i) => {
         const rec = s.roomRecords[r.id];
@@ -700,7 +765,9 @@
 
   function update(dt) {
     t += dt;
-    if (!['title', 'stats', 'options'].includes(current)) MD.meta.stats.playTime += dt;
+    // Tiempo de juego (§8.4): sin contar menús ni la pausa, donde el reloj está detenido
+    if (!['title', 'stats', 'options', 'pause'].includes(current)) MD.meta.stats.playTime += dt;
+    if (current !== 'play') MD.play.prewarm(); // fondos de sala listos antes de entrar
     if (SC[current].update) SC[current].update(dt);
   }
 
@@ -715,9 +782,11 @@
     if (MD.meta.settings.crt) crt(g.ctx);
   }
 
+  // Pestaña oculta o ventana sin foco: pausa (salvo en la cámara lenta de la victoria) y guarda
   function onHide() {
-    if (current === 'play') go('pause');
-    MD.state.save();
+    if (current === 'play' && !MD.play.won()) go('pause');
+    if (current === 'play' || current === 'pause') MD.play.saveProgress();
+    else MD.state.save();
   }
 
   function boot() {

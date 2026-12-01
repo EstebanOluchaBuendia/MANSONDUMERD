@@ -32,11 +32,11 @@ let ROOMS, FLOOR_END, MAID_ROOM, BUYABLE;
 function setup() {
   const implementedFloors = new Set(MD.ROOMS.map(r => r.floor));
   ROOMS = [
-    ...MD.ROOMS.map(r => ({ name: r.name, floor: r.floor, stains: r.stains, creatures: r.creatures || {} })),
+    ...MD.ROOMS.map(r => ({ id: r.id, name: r.name, floor: r.floor, stains: r.stains, creatures: r.creatures || {}, freesMaid: !!r.freesMaid, towerLock: !!r.towerLock })),
     ...PLANNED.filter(p => !implementedFloors.has(p.floor)),
   ];
   FLOOR_END = [0, 1, 2].map(f => ROOMS.map(r => r.floor).lastIndexOf(f));
-  MAID_ROOM = ROOMS.findIndex(r => r.name === 'Cuarto de las doncellas');
+  MAID_ROOM = ROOMS.findIndex(r => r.freesMaid);
   BUYABLE = MD.UPGRADES.filter(u => !u.info && u.currency !== 'gears');
 }
 
@@ -45,10 +45,14 @@ function roomCost(room, lv, E, ctx) {
   const add = (type, n) => { work += n * MD.STAINS[type].work * E.workMult(type); base += n * MD.STAINS[type].value; count += n; };
   for (const [type, n] of Object.entries(room.stains)) add(type, n);
   let combat = 0;
+  // Aproximaciones del simulador (el juego no las calcula así, pero producen el mismo efecto):
+  // - Bigotes caza todas las ratas pequeñas de la sala (las gordas siguen siendo cosa tuya).
+  // - El tirachinas acierta de lejos: menos segundos persiguiendo (C.chase = segundos base de persecución).
+  const chaseFactor = E.shotRange ? 1 / (1 + 0.4 * ((E.shotRange - 40) / 20)) : 1;
   for (const [kind, n] of Object.entries(room.creatures)) {
     const C = MD.CREATURES[kind];
-    const hunted = kind === 'rata' || kind === 'ratazo' ? n * (1 - E.catShare) : n;
-    combat += hunted * (C.hp / E.dps + (C.chase * E.chase) / E.speed);
+    const hunted = kind === 'rata' && E.catSpeed ? 0 : n;
+    combat += hunted * (C.hp / E.dps + (C.chase * chaseFactor) / E.speed);
     add(room.floor === 2 ? 'seca' : 'sangre', n * C.blood);
     add(room.floor === 2 ? 'restos' : 'barro', n * C.dirt);
     base += n * MD.BOUNTY;
@@ -88,7 +92,7 @@ function simulate() {
         foundStairs.add(floor);
         maxFloor = Math.max(maxFloor, floor + 1);
       }
-      if (i === ROOMS.length - 1 && clock < MD.CLOCK.length - 1) break; // la torre exige 23:55
+      if (ROOMS[i].towerLock && clock < MD.CLOCK.length - 1) break; // la torre exige 23:55
       const elapsed = runTime - t;
       const ctx = { clearedThisRun: cleared, feverReady: completions.length >= 2 && elapsed - completions[completions.length - 2] < MD.FEVER_WINDOW };
       const rc = roomCost(ROOMS[i], lv, E, ctx);

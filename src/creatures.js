@@ -16,6 +16,7 @@
   }
 
   // Aparición al empezar el bucle: las ratas salen de las madrigueras si las hay; el resto, por la sala.
+  // holes: celdas de suelo bajo cada madriguera (play.js descarta las que no tienen suelo debajo)
   function spawnRoom(room, cells, holes, rnd) {
     const list = [];
     const free = cells.slice();
@@ -72,6 +73,7 @@
 
       if (cr.kind === 'rata') {
         if (pd < 9) { bite(ctx, cr, C.rata.bite); cr.flee = 1.2; }
+        if (!cr.alive) continue; // pisotón de las botas: ya no se mueve ni deja huellas
         let vx, vy, speed;
         if (pd < 52 || cr.flee > 0) { vx = -ax; vy = -ay; speed = 78; cr.flee -= dt; }
         else {

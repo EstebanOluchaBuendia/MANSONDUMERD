@@ -22,6 +22,7 @@
   MD.FEVER_WINDOW = 20;    // dos salas impecables en menos de esto activan la fiebre
 
   // Criaturas (pisos 2 y 3, llegan en F3/F4). bite = segundos que te quitan.
+  // chase = segundos medios persiguiéndola: solo lo usa el simulador (tools/balance-sim.js).
   MD.BOUNTY = 6;
   MD.CREATURES = {
     rata:     { name: 'Rata',        hp: 2,   blood: 1,  dirt: 1,  chase: 1.0, bite: 1 },
@@ -63,8 +64,8 @@
       fx: l => (l ? 'ESCALERAS AL 95 %' : 'ESCALERAS AL 100 %'),
       desc: 'Las escaleras ya descubiertas se abren con el piso al 95 %.' },
     { id: 'llave', tab: 'reloj', name: 'Llave de servicio', max: 1, base: 1, growth: 1, currency: 'gears', need: 'win', live: 'F3',
-      fx: l => (l ? 'ATAJO ABIERTO' : 'SIN ATAJO'),
-      desc: 'Atajo permanente entre la cocina y la galería (montaplatos).' },
+      fx: l => (l ? 'MONTAPLATOS ABIERTO' : 'SIN ATAJO'),
+      desc: 'Abre el montaplatos: un atajo permanente entre la cocina y la galería del piso 2.' },
     { id: 'retrato', tab: 'reloj', name: 'Retrato de Leonor', max: 1, base: 1, growth: 1, currency: 'gears', need: 'win', live: 'F2',
       fx: l => `PAGO +${10 * l} %`,
       desc: 'La señora vigila desde la pared. Todo se paga un 10 % mejor.' },
@@ -101,7 +102,7 @@
       desc: 'Pulsa M para ver el plano del piso: el % de cada sala y las escaleras que conoces.' },
     { id: 'patines', tab: 'movilidad', name: 'Patines', max: 3, base: 2000, growth: 3.5, req: { zapatillas: 4 }, live: 'F2',
       fx: l => (l ? `ESPRINT CADA ${String(pick([0, 2, 1.5, 1], l)).replace('.', ',')} S` : 'SIN ESPRINT'),
-      desc: 'Pulsa Mayús (o B) para un esprint de tres tiles. Recarga más rápido con cada nivel.' },
+      desc: 'Esprint de tres tiles: Mayús o K (mando: X; táctil: B). Recarga más rápido con cada nivel.' },
     { id: 'farol', tab: 'movilidad', name: 'Farol de aceite', max: 3, base: 5000, growth: 2.5, gate: 2, live: 'F4',
       fx: l => `VISIÓN ${['3', '5', '7', 'TOTAL'][l]}${l < 3 ? ' TILES' : ''}`,
       desc: 'Amplía lo que ves en el ático a oscuras.' },
@@ -114,8 +115,8 @@
       fx: l => (l ? `${pick([0, 2, 4, 8], l)} MINIRROBOTS` : 'SIN EJÉRCITO'),
       desc: 'Cada sala impecable suma un minirrobot que te sigue el resto del bucle.' },
     { id: 'gato', tab: 'ayudantes', name: 'Gato Bigotes', max: 3, base: 2500, growth: 3, gate: 1, live: 'F3',
-      fx: l => `CAZA ${25 * l} % RATAS`,
-      desc: 'Bigotes caza ratas antes de que llegues a ellas (dejan sangre igual).' },
+      fx: l => (!l ? 'SIN GATO' : l === 1 ? 'GATO CAZADOR' : `GATO RÁPIDO x${dec((55 + 25 * l) / 80)}`),
+      desc: 'Bigotes persigue y caza las ratas de la sala (dejan sangre igual). Cada nivel corre más.' },
     { id: 'doncella', tab: 'ayudantes', name: 'Doncella fantasma', max: 3, base: 250000, growth: 3.5, gate: 2, need: 'maid', live: 'F2',
       fx: l => (l ? `DONCELLA ${4 * Math.pow(2, l - 1)}/S` : 'SIN DONCELLA'),
       desc: 'Limpia en paralelo la sala abierta más sucia mientras tú trabajas en otra.' },
@@ -125,8 +126,8 @@
       fx: l => `DAÑO ${1 + l}`,
       desc: 'Golpea a ratas y arañas. Mueren dejando sangre: más dinero y más trabajo.' },
     { id: 'spray', tab: 'armas', name: 'Spray insecticida', max: 4, base: 1500, growth: 2.6, gate: 1, live: 'F3',
-      fx: l => `CONO +${50 * l} %`,
-      desc: 'Más daño en cono. Las arañas mueren sin dejar sangre.' },
+      fx: l => `DAÑO x${dec(1 + 0.5 * l)}`,
+      desc: 'Multiplica el daño de la escoba (+50 % por nivel). Las arañas mueren sin dejar sangre.' },
     { id: 'botas', tab: 'armas', name: 'Botas de puntera', max: 1, base: 4000, growth: 1, gate: 1, req: { escoba: 3 }, live: 'F3',
       fx: l => (l ? 'PISOTÓN A LAS RATAS' : 'SIN BOTAS'),
       desc: 'Las ratas pequeñas mueren al pisarlas.' },
@@ -134,9 +135,9 @@
       fx: l => `${2 * l} TRAMPAS`,
       desc: 'Cada bucle empieza con trampas puestas en las madrigueras.' },
     { id: 'tirachinas', tab: 'armas', name: 'Tirachinas de jabón', max: 3, base: 12000, growth: 2.6, gate: 2, live: 'F4',
-      fx: l => `PERSECUCIÓN -${Math.round(100 - 100 / (1 + 0.4 * l))} %`,
-      desc: 'Ataque a distancia: dejas de perseguir a las criaturas por toda la sala.' },
-    { id: 'vaporletal', tab: 'armas', name: 'Vapor letal (sinergia)', info: true, req: { vapor: 2, spray: 4 }, live: 'F4',
+      fx: l => (l ? `ALCANCE +${40 + 20 * l} PX` : 'SIN TIRACHINAS'),
+      desc: 'Al fregar también aciertas a las criaturas lejanas (60 % del daño): menos carreras tras ellas.' },
+    { id: 'vaporletal', tab: 'armas', name: 'Vapor letal (sinergia)', info: true, short: 'VAPORETA 2 + SPRAY 4', req: { vapor: 2, spray: 4 }, live: 'F4',
       fx: () => 'GRATIS AL CUMPLIR LOS REQUISITOS',
       desc: 'Con Vaporeta 2 y Spray 4, las criaturas pequeñas mueren al tocar tu aura y no manchan.' },
 
@@ -182,16 +183,13 @@
       miniMax: pick([0, 2, 4, 8], lv('ejercito')),
       miniRate: Math.max(0.3, robotRate * 0.5),
       maidRate: lv('doncella') ? 4 * Math.pow(2, lv('doncella') - 1) : 0,
-      catShare: 0.25 * lv('gato'),
       catSpeed: lv('gato') ? 55 + 25 * lv('gato') : 0, // px/s del gato persiguiendo ratas
-      damage: 1 + lv('escoba'),
       dps: (1 + lv('escoba')) * 2 * (1 + 0.5 * lv('spray')),
       cleanKill: lv('spray') > 0,          // las arañas mueren sin sangre
       boots: lv('botas') > 0,              // las ratas pequeñas mueren al pisarlas
       traps: 2 * lv('trampas'),            // ratas que mueren en su madriguera al empezar el bucle
       lethalSteam: lv('vapor') >= 2 && lv('spray') >= 4,
       shotRange: lv('tirachinas') ? 40 + 20 * lv('tirachinas') : 0, // alcance del tirachinas (px)
-      chase: 1 / (1 + 0.4 * lv('tirachinas')),
       light: pick([3, 5, 7, 99], lv('farol')),
       streakCap: 1.5 + 0.25 * lv('racha'),
       pay: (1 + 0.10 * lv('tarifa')) * (lv('retrato') ? 1.1 : 1),
@@ -205,7 +203,7 @@
   /*
    * SALAS (Piso 1 · Planta baja)
    * #  pared · = pared con zócalo · w ventana · C cuadro · k estantería de pared
-   * f  chimenea (2 tiles) · R reloj de pie · E estantería secreta (escalera)
+   * f  chimenea (2 tiles) · R reloj de pie · E estantería secreta (escalera) · M montaplatos (Llave de servicio)
    * X  puerta de entrada (siempre cerrada) · 1-9 puertas (mismo dígito en las dos salas)
    * .  suelo · a alfombra
    * t mesa · h silla · s sofá · P piano · c encimera · F fogón · B saco · x caja
@@ -301,9 +299,10 @@
       id: 'cocina', name: 'Cocina', floor: 0, plan: [10, 2, 7, 5], floorType: 'baldosa', paper: 'stone', seed: 1505,
       stains: { barro: 18, hollin: 12, cera: 6 },
       doors: { 4: 'salon', 6: 'despensa' },
+      lift: 'galeria',
       map: [
         '######################',
-        '#=w==kkk==ff==kkk==w=#',
+        '#=w==kkk==ff=Mkkk==w=#',
         '#ccccFFcc......cccccc#',
         '#....................#',
         '#......tttttttt......#',
@@ -379,10 +378,11 @@
       creatures: { rata: 4 },
       doors: { 1: 'estudio', 2: 'capilla', 3: 'ninos', 4: 'invitados', 5: 'costura', 6: 'dormitorio' },
       stairsDown: 'biblioteca',
+      lift: 'cocina',
       note: { id: 'nota-6', c: 20, r: 3 },
       map: [
         '########################################',
-        '#==C==11==C===C===22==C===C===33==C==H=#',
+        '#==C==11==C===C===22==C=M=C===33==C==H=#',
         '#..p...........L...........L...........#',
         '#......................................#',
         'U..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..6',
@@ -496,7 +496,7 @@
       doors: { 7: 'costura' },
       map: [
         '################',
-        '#==w=H=77===w==#',
+        '#==w===77===w=H#',
         '#.llll....llll.#',
         '#..............#',
         '#..............#',

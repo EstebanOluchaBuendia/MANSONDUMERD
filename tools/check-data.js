@@ -101,6 +101,91 @@ for (const [label, lv] of [['nivel 0', () => 0], ['nivel máximo', id => (MD.UPG
   for (const type of Object.keys(MD.STAINS)) if (!(E.workMult(type) > 0)) err(`MD.effects (${label}): workMult(${type}) no válido`);
 }
 
+// ---- Comprobaciones añadidas tras la auditoría ----
+const fs = require('fs');
+require(path.join(__dirname, '..', 'src', 'font.js'));
+const isFloor = ch => ch === '.' || ch === 'a';
+const SRC = fs.readdirSync(path.join(__dirname, '..', 'src')).filter(f => f.endsWith('.js'))
+  .map(f => [f, fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8')]);
+const gameCode = SRC.filter(([f]) => f !== 'data.js').map(([, s]) => s).join('\n');
+
+for (const r of MD.ROOMS) {
+  const w = r.map[0].length, h = r.map.length;
+  // Madrigueras: las ratas salen a la celda de debajo, que tiene que ser suelo
+  r.map[1].split('').forEach((ch, c) => { if (ch === 'H' && !isFloor(r.map[2][c])) err(`${r.id}: la madriguera de la columna ${c} no tiene suelo debajo`); });
+  for (let y = 0; y < h; y++) if (y !== 1 && r.map[y].includes('H')) err(`${r.id}: madriguera fuera de la pared norte (fila ${y})`);
+  if (r.start && !isFloor(r.map[r.start[1]][r.start[0]])) err(`${r.id}: el inicio está sobre un obstáculo`);
+  // Todo el suelo se alcanza desde alguna entrada (puertas, escaleras, montaplatos, inicio)
+  const seen = new Set(), queue = [];
+  const push = (c, y) => { const k = `${c},${y}`; if (!seen.has(k) && y >= 0 && y < h && c >= 0 && c < w && isFloor(r.map[y][c])) { seen.add(k); queue.push([c, y]); } };
+  r.map.forEach((row, y) => [...row].forEach((ch, c) => {
+    if (/[1-9]/.test(ch)) { push(c, y + 1); push(c, y - 1); push(c + 1, y); push(c - 1, y); }
+    if ('EM'.includes(ch)) push(c, 2);
+    if (ch === 'U') push(c + 1, y);
+  }));
+  if (r.start) push(r.start[0], r.start[1]);
+  for (let i = 0; i < queue.length; i++) { const [c, y] = queue[i]; push(c + 1, y); push(c - 1, y); push(c, y + 1); push(c, y - 1); }
+  let unreachable = 0;
+  for (let y = 2; y < h - 1; y++) for (let c = 1; c < w - 1; c++) if (isFloor(r.map[y][c]) && !seen.has(`${c},${y}`)) unreachable++;
+  if (unreachable) err(`${r.id}: ${unreachable} celdas de suelo no se pueden alcanzar`);
+  // Puertas del mismo tamaño en las dos salas
+  for (const [d, to] of Object.entries(r.doors)) {
+    const t = byId[to];
+    if (!t) continue;
+    const count = m => m.join('').split(d).length - 1;
+    if (count(r.map) !== count(t.map)) err(`${r.id}: la puerta ${d} mide ${count(r.map)} aquí y ${count(t.map)} en ${t.id}`);
+  }
+  // Montaplatos (Llave de servicio)
+  const hasM = r.map[1].includes('M');
+  if (r.lift) {
+    const t = byId[r.lift];
+    if (!t || t.lift !== r.id) err(`${r.id}: el montaplatos no está emparejado (${r.lift})`);
+    if (!hasM) err(`${r.id}: tiene lift pero no hay "M" en la pared norte`);
+    else if (!isFloor(r.map[2][r.map[1].indexOf('M')])) err(`${r.id}: la llegada del montaplatos está bloqueada`);
+  } else if (r.map.some(row => row.includes('M'))) err(`${r.id}: hay "M" en el mapa pero no lift`);
+}
+// Plano: las salas de un piso no se solapan
+for (const f of [0, 1, 2]) {
+  const rs = MD.ROOMS.filter(r => r.floor === f && r.plan);
+  for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
+    const [ax, ay, aw, ah] = rs[i].plan, [bx, by, bw, bh] = rs[j].plan;
+    if (ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah) err(`piso ${f}: ${rs[i].id} y ${rs[j].id} se solapan en el plano`);
+  }
+}
+// Requisitos alcanzables (nivel pedido ≤ máximo de la mejora requerida)
+for (const u of MD.UPGRADES) for (const [id, n] of Object.entries(u.req || {})) {
+  const need = MD.UPGRADES.find(x => x.id === id);
+  if (need && n > need.max) err(`${u.id}: pide ${id} nivel ${n} y su máximo es ${need.max}`);
+}
+// Economía de engranajes: lo que se gana antes de la torre tiene que pagar el reloj entero
+{
+  const before = MD.ROOMS.filter(r => !r.towerLock);
+  const floorsBefore = [0, 1, 2].filter(f => MD.ROOMS.filter(r => r.floor === f).every(r => !r.towerLock));
+  const income = before.length + 2 * floorsBefore.length;
+  const clock = MD.CLOCK_GEARS.reduce((a, b) => a + b, 0);
+  if (income < clock) err(`engranajes: antes de la torre se ganan ${income} y el reloj cuesta ${clock}: la torre es inalcanzable`);
+  else if (income === clock) console.log(`aviso: engranajes justos (${income} para ${clock}): quitar una sala deja la torre inalcanzable`);
+}
+// Cada mejora y cada efecto tiene que usarse en el juego (si no, se vende algo que no hace nada)
+for (const u of MD.UPGRADES) {
+  if (u.info) continue;
+  const used = new RegExp(`lv\\('${u.id}'\\)`).test(gameCode) || new RegExp(`lv\\('${u.id}'\\)`).test(SRC.find(([f]) => f === 'data.js')[1].split('MD.effects')[1]);
+  if (!used) err(`${u.id}: ninguna parte del juego lee su nivel (lv('${u.id}'))`);
+}
+for (const key of Object.keys(MD.effects(() => 0))) {
+  if (!new RegExp(`\\bfx\\.${key}\\b`).test(gameCode)) err(`MD.effects.${key}: el juego no lo usa (fx.${key})`);
+}
+// Glifos: ningún texto visible puede tener caracteres sin dibujo en la fuente (saldrían como "?")
+{
+  const texts = [];
+  const collect = v => { if (typeof v === 'string') texts.push(v); else if (Array.isArray(v)) v.forEach(collect); else if (v && typeof v === 'object') Object.values(v).forEach(collect); };
+  collect([MD.NOTES, MD.INTRO, MD.FLOOR_NAMES, MD.ENDING, MD.ENDING_TRUE, MD.ENDING_NORMAL, MD.ANSELMO, MD.STAIRS_TEXT, MD.STAIRS_HINT, MD.STAIRS_OPEN, MD.MAID_TEXT, MD.TOWER_TEXT]);
+  for (const r of MD.ROOMS) texts.push(r.name);
+  for (const u of [...MD.UPGRADES, MD.CLOCK_ITEM]) { texts.push(u.name, u.desc); if (u.fx) for (let l = 0; l <= (u.max || 0); l++) texts.push(u.fx(l)); }
+  for (const [, s] of SRC) for (const m of s.matchAll(/(?:text|font\.draw)\(c, '([^']*)'/g)) texts.push(m[1]);
+  for (const s of texts) for (const ch of MD.font.norm(s)) if (ch !== '\n' && !MD.font.has(ch)) err(`glifo que falta: "${ch}" en «${s.slice(0, 40)}»`);
+}
+
 if (errors.length) {
   console.log(`${errors.length} problema(s):`);
   errors.forEach(e => console.log('  -', e));

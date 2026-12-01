@@ -4,9 +4,11 @@
   let ac = null, master = null, sfxBus = null, musicBus = null, noiseBuf = null;
   const waves = {};
   let muted = false;
+  let hiddenNow = false;
   let musicOn = true;
   let wanted = null;   // canción pedida antes de poder sonar
   let song = null, step = 0, nextT = 0, tempo = 1;
+  let songBus = null;  // ganancia propia de la canción que suena: al cambiar se funde y se desconecta
 
   const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   function freq(name) {
@@ -19,7 +21,8 @@
 
   function init() {
     if (ac) {
-      if (ac.state === 'suspended') ac.resume().catch(() => {});
+      // 'suspended' (sin gesto todavía) o 'interrupted' (iOS tras una llamada o al bloquear)
+      if (ac.state !== 'running' && ac.state !== 'closed' && !hiddenNow) ac.resume().catch(() => {});
       return;
     }
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -79,7 +82,8 @@
     filter.frequency.value = opts.freq || 2000;
     filter.Q.value = opts.q || 1;
     const g = ac.createGain();
-    g.gain.setValueAtTime(vol, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.003); // ataque corto: sin clics
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(filter);
     filter.connect(g);
@@ -123,7 +127,8 @@
   };
 
   function sfx(name, ...args) {
-    if (!ac || muted || !SFX[name]) return;
+    // Con el audio parado no se programan sonidos: al reanudar sonarían todos de golpe
+    if (!ac || muted || !SFX[name] || ac.state !== 'running') return;
     SFX[name](ac.currentTime + 0.005, ...args);
   }
 
@@ -179,23 +184,35 @@
   }
 
   function music(name) {
+    if (name && !SONGS[name]) return; // nombre desconocido: mejor silencio que un error en cada fotograma
     if (!ac) { wanted = name; return; }
+    if (song && name && song.name === name) return;
+    tempo = 1; // cada canción empieza a su velocidad (la fiebre la acelera desde play.js)
+    // La canción anterior se funde en 60 ms: sus notas ya programadas no se solapan con la nueva
+    if (songBus) {
+      const old = songBus;
+      old.gain.setTargetAtTime(0, ac.currentTime, 0.02);
+      setTimeout(() => old.disconnect(), 400);
+      songBus = null;
+    }
     if (!name) { song = null; return; }
-    if (song && song.name === name) return;
+    songBus = ac.createGain();
+    songBus.connect(musicBus);
     song = { name, ...SONGS[name] };
     step = 0;
     nextT = ac.currentTime + 0.06;
   }
 
   function update() {
-    if (!ac || !song || muted) return;
+    if (!ac || !song || muted || !musicOn || ac.state !== 'running') return;
     const stepDur = 60 / (song.bpm * tempo) / song.spb;
-    if (nextT < ac.currentTime - 0.25) nextT = ac.currentTime + 0.02;
+    // Tras un tirón o una pausa, se retoma desde ahora (si no, se amontonan notas en el pasado)
+    if (nextT < ac.currentTime) nextT = ac.currentTime + 0.02;
     while (nextT < ac.currentTime + 0.2) {
       for (const v of song.voices) {
         const ev = v.events[step % v.events.length];
         if (ev && ev.perc) perc(ev.perc, nextT);
-        else if (ev) for (const f of ev.freqs) tone(v.wave, f, nextT, ev.len * stepDur * 0.92, v.vol, { hold: 0.6, bus: musicBus });
+        else if (ev) for (const f of ev.freqs) tone(v.wave, f, nextT, ev.len * stepDur * 0.92, v.vol, { hold: 0.6, bus: songBus });
       }
       nextT += stepDur;
       step++;
@@ -203,20 +220,33 @@
   }
 
   function perc(kind, t) {
-    if (kind === 'x') noise(t, 0.03, 0.025, { freq: 7000, q: 3, bus: musicBus });
-    else if (kind === 'X') noise(t, 0.08, 0.05, { freq: 1800, q: 0.8, bus: musicBus });
-    else if (kind === 'K') tone('tri', 120, t, 0.1, 0.16, { slide: 45, bus: musicBus });
+    if (kind === 'x') noise(t, 0.03, 0.025, { freq: 7000, q: 3, bus: songBus });
+    else if (kind === 'X') noise(t, 0.08, 0.05, { freq: 1800, q: 0.8, bus: songBus });
+    else if (kind === 'K') tone('tri', 120, t, 0.1, 0.16, { slide: 45, bus: songBus });
   }
 
   function setMusicOn(on) {
     musicOn = on;
-    if (musicBus) musicBus.gain.value = on ? 0.55 : 0;
+    if (musicBus) musicBus.gain.setTargetAtTime(on ? 0.55 : 0, ac.currentTime, 0.03);
   }
 
   function setMuted(value) {
     muted = value;
-    if (master) master.gain.value = muted ? 0 : 0.55;
+    if (master) master.gain.setTargetAtTime(muted ? 0 : 0.55, ac.currentTime, 0.03);
   }
 
-  MD.audio = { init, sfx, music, update, setMuted, setMusicOn, tempo: v => { tempo = v; }, songs: () => Object.keys(SONGS) };
+  // Pestaña oculta: el audio se para del todo (ahorra batería y no suena nada en segundo plano)
+  function setHidden(hidden) {
+    hiddenNow = hidden;
+    if (!ac) return;
+    if (hidden && ac.state === 'running') ac.suspend().catch(() => {});
+    else if (!hidden && ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {});
+  }
+
+  MD.audio = {
+    init, sfx, music, update, setMuted, setMusicOn, setHidden,
+    tempo: v => { tempo = v; },
+    running: () => Boolean(ac && ac.state === 'running'),
+    songs: () => Object.keys(SONGS),
+  };
 })();

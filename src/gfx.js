@@ -9,11 +9,15 @@
   ctx.imageSmoothingEnabled = false;
 
   // Escala entera en píxeles físicos: todos los píxeles del juego miden lo mismo.
+  // Si la escala entera desperdicia más del 15 % de la pantalla (móvil en vertical, ventanas pequeñas),
+  // se usa la escala que llena el hueco: algún píxel saldrá un poco más ancho, pero el juego se ve mucho mejor.
   function resize() {
     const dpr = window.devicePixelRatio || 1;
-    const s = Math.max(1, Math.floor(Math.min((innerWidth * dpr) / MD.W, (innerHeight * dpr) / MD.H)));
-    canvas.style.width = `${(MD.W * s) / dpr}px`;
-    canvas.style.height = `${(MD.H * s) / dpr}px`;
+    const fit = Math.min(innerWidth / MD.W, innerHeight / MD.H);
+    const s = Math.max(1, Math.floor(fit * dpr));
+    const css = s / dpr < fit * 0.85 ? Math.floor(fit * 100) / 100 : s / dpr;
+    canvas.style.width = `${MD.W * css}px`;
+    canvas.style.height = `${MD.H * css}px`;
   }
   addEventListener('resize', resize);
   resize();
@@ -154,7 +158,10 @@
     let s = stainCache.get(key);
     if (s) return s;
     const [c, x] = MD.canvas(16, 16);
-    const rnd = MD.rng(5000 + variant * 977 + type.length * 131);
+    // Semilla por nombre (antes por longitud: cera/tela/seca compartían forma)
+    let hash = 0;
+    for (const ch of type) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    const rnd = MD.rng(5000 + variant * 977 + (hash % 9973) * 131);
     const size = [0, 0.45, 0.72, 1][stage];
     const radial = Array.from({ length: 8 }, () => 0.7 + rnd() * 0.45);
     const radius = a => {
@@ -596,6 +603,22 @@
     if (found || Math.floor(t * 2) % 2) R(c, x + 2, top + 1, 12, 1, P.gold2);
   }
 
+  // Montaplatos (Llave de servicio): trampilla en la pared; abierta deja ver la cuerda
+  function drawLift(c, x, y, open, t) {
+    R(c, x + 1, y - 1, 14, 16, P.wood0);
+    R(c, x + 2, y, 12, 14, open ? P.ink : P.wood2);
+    if (open) {
+      R(c, x + 7, y, 1, 14, P.wood4);
+      R(c, x + 4, y + 9, 8, 3, P.wood3);
+      if (Math.floor(t * 2) % 2) R(c, x + 2, y, 12, 1, P.gold2);
+    } else {
+      R(c, x + 2, y + 6, 12, 1, P.wood1);
+      R(c, x + 7, y + 8, 2, 3, P.gold1);
+      R(c, x + 7, y + 10, 2, 1, P.ink);
+    }
+    R(c, x + 1, y + 15, 14, 1, P.wood3);
+  }
+
   function drawGrandClock(c, x, y, secs, t) {
     const top = y - 14;
     R(c, x + 2, top, 12, 30, P.wood0);
@@ -957,20 +980,52 @@
     }
   }
 
-  function drawNest(c, x, y, t, flash) {
-    const pulse = Math.floor(t * 3) % 2;
-    for (let py = -9; py <= 3; py++) for (let px = -9; px <= 9; px++) {
-      const d = Math.hypot(px / 9, (py + 3) / 7);
-      if (d <= 1) R(c, x + px, y + py, 1, 1, flash ? P.paper : (px * 3 + py * 5) % 7 === 0 ? P.wood2 : d > 0.85 ? P.wood1 : (px + py) % 3 ? P.wood4 : P.wood3);
-    }
-    R(c, x - 4, y - 4, 3, 3, P.ink);
-    R(c, x + 2, y - 2, 3, 3, P.ink);
-    if (pulse) { R(c, x - 3, y - 3, 1, 1, P.wine3); R(c, x + 3, y - 1, 1, 1, P.wine3); }
+  // Sprites grandes dibujados píxel a píxel: se pintan una vez por variante y se reutilizan
+  const bigCache = new Map();
+  function cached(key, w, h, paint) {
+    let img = bigCache.get(key);
+    if (!img) { const [cc, xx] = MD.canvas(w, h); paint(xx); img = cc; bigCache.set(key, img); }
+    return img;
   }
 
-  // La Tejedora: abdomen con calavera, 8 patas articuladas, 8 ojos
+  function drawNest(c, x, y, t, flash) {
+    const pulse = Math.floor(t * 3) % 2;
+    // origen del sprite en (-9, -9) respecto a (x, y)
+    const img = cached(`nest${flash ? 1 : 0}${pulse}`, 19, 13, k => {
+      for (let py = -9; py <= 3; py++) for (let px = -9; px <= 9; px++) {
+        const d = Math.hypot(px / 9, (py + 3) / 7);
+        if (d <= 1) R(k, px + 9, py + 9, 1, 1, flash ? P.paper : (px * 3 + py * 5) % 7 === 0 ? P.wood2 : d > 0.85 ? P.wood1 : (px + py) % 3 ? P.wood4 : P.wood3);
+      }
+      R(k, 5, 5, 3, 3, P.ink);
+      R(k, 11, 7, 3, 3, P.ink);
+      if (pulse) { R(k, 6, 6, 1, 1, P.wine3); R(k, 12, 8, 1, 1, P.wine3); }
+    });
+    c.drawImage(img, Math.round(x) - 9, Math.round(y) - 9);
+  }
+
+  // La Tejedora: abdomen con calavera, 8 patas articuladas, 8 ojos.
+  // Las patas se mueven cada fotograma; cuerpo y cabeza salen de la caché.
+  function motherBody(flash, hidden) {
+    // origen en (-15, -21) respecto a (x, y): cabeza (y-21..y-7) y abdomen (y-8..y+16)
+    return cached(`mother${flash ? 1 : 0}${hidden ? 1 : 0}`, 31, 38, k => {
+      const body = flash ? P.paper : hidden ? P.night : P.shadow;
+      for (let py = -12; py <= 12; py++) for (let px = -15; px <= 15; px++) {
+        if ((px / 15) ** 2 + (py / 12) ** 2 <= 1) R(k, px + 15, py + 25, 1, 1, body);
+      }
+      if (!flash) {
+        R(k, 10, 22, 10, 8, P.bone);
+        R(k, 11, 24, 3, 3, P.ink);
+        R(k, 16, 24, 3, 3, P.ink);
+        R(k, 12, 29, 6, 2, P.bone);
+        for (let q = -2; q <= 2; q += 2) R(k, 15 + q, 29, 1, 2, P.ink);
+      }
+      for (let py = -7; py <= 7; py++) for (let px = -9; px <= 9; px++) {
+        if ((px / 9) ** 2 + (py / 7) ** 2 <= 1) R(k, px + 15, py + 7, 1, 1, flash ? P.paper : P.dusk);
+      }
+    });
+  }
+
   function drawMother(c, x, y, t, cr, flash) {
-    const body = flash ? P.paper : cr.hidden ? P.night : P.shadow;
     const legs = flash ? P.paper : P.dusk;
     for (let k = 0; k < 8; k++) {
       const side = k < 4 ? -1 : 1, i = k % 4;
@@ -982,19 +1037,7 @@
       line(c, Math.round(jx), Math.round(jy), Math.round(fx), Math.round(fy), legs);
       R(c, jx - 1, jy - 1, 2, 2, P.mauve);
     }
-    for (let py = -12; py <= 12; py++) for (let px = -15; px <= 15; px++) {
-      if ((px / 15) ** 2 + (py / 12) ** 2 <= 1) R(c, x + px, y + 4 + py, 1, 1, body);
-    }
-    if (!flash) {
-      R(c, x - 5, y + 1, 10, 8, P.bone);
-      R(c, x - 4, y + 3, 3, 3, P.ink);
-      R(c, x + 1, y + 3, 3, 3, P.ink);
-      R(c, x - 3, y + 8, 6, 2, P.bone);
-      for (let k = -2; k <= 2; k += 2) R(c, x + k, y + 8, 1, 2, P.ink);
-    }
-    for (let py = -7; py <= 7; py++) for (let px = -9; px <= 9; px++) {
-      if ((px / 9) ** 2 + (py / 7) ** 2 <= 1) R(c, x + px, y - 14 + py, 1, 1, flash ? P.paper : P.dusk);
-    }
+    c.drawImage(motherBody(flash, cr.hidden), Math.round(x) - 15, Math.round(y) - 21);
     const blink = Math.floor(t * 2) % 7 === 0;
     for (let k = 0; k < 8; k++) R(c, x - 7 + k * 2, y - 17 + (k % 2) * 2, 1, blink ? 0 : 2, P.wine3);
     if (cr.hidden) for (let k = 0; k < 4; k++) R(c, x - 20 + k * 13, y - 26, 1, 12, P.paper);
@@ -1052,13 +1095,23 @@
   }
 
   // ---- Oscuridad del ático: tramado por bloques de 8×8 alrededor de las fuentes de luz ----
+  // Los bloques seguidos con el mismo nivel de tramado se pintan de una vez (de ~800 rellenos a unas decenas)
   function darkness(c, lights, top, height) {
     for (let by = top; by < top + height; by += 8) {
-      for (let bx = 0; bx < MD.W; bx += 8) {
-        let d = Infinity;
-        for (const l of lights) d = Math.min(d, Math.hypot(bx + 4 - l.x, by + 4 - l.y) - l.r);
-        const level = MD.clamp(d / 28, 0, 1) * 0.9;
-        if (level > 0.05) dither(c, bx, by, 8, 8, level, P.ink);
+      let runX = 0, runL = 0;
+      for (let bx = 0; bx <= MD.W; bx += 8) {
+        let L = 0;
+        if (bx < MD.W) {
+          let d = Infinity;
+          for (const l of lights) d = Math.min(d, Math.hypot(bx + 4 - l.x, by + 4 - l.y) - l.r);
+          const level = MD.clamp(d / 28, 0, 1) * 0.9;
+          L = level > 0.05 ? Math.round(level * 16) : 0;
+        }
+        if (bx === MD.W || L !== runL) {
+          if (runL > 0) dither(c, runX, by, bx - runX, 8, runL / 16, P.ink);
+          runX = bx;
+          runL = L;
+        }
       }
     }
   }
@@ -1066,7 +1119,7 @@
   MD.gfx = {
     canvas, ctx, R, line, dither, box,
     drawHero, drawRobot, drawMini, drawNote, drawMosaic, drawArrow, drawAnselmo, drawDoor, drawGrandClock, drawShelfSecret,
-    drawStairsDown, drawMirror, drawCreature, drawCat, drawMaid, drawTrap, drawWeb, drawGhost, drawHeroFlash, darkness,
+    drawStairsDown, drawMirror, drawLift, drawCreature, drawCat, drawMaid, drawTrap, drawWeb, drawGhost, drawHeroFlash, darkness,
     tallSprite, roomBg, stainLayer, markStains, resetStains, stainSprite, clearStainCache, titleBg,
     coinIcon, gearIcon,
   };

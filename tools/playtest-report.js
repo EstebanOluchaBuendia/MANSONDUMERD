@@ -13,7 +13,8 @@ if (!files.length) {
 }
 
 const sim = JSON.parse(execFileSync(process.execPath, [path.join(__dirname, 'balance-sim.js'), 'json'], { encoding: 'utf8' }));
-const simAt = loop => (sim.log.find(l => l.loop === loop) || sim.log[sim.log.length - 1]);
+// Más allá del último bucle del simulador (el jugador real tarda más) no hay con qué comparar
+const simAt = loop => sim.log.find(l => l.loop === loop) || null;
 
 const TARGETS = [
   { key: 'salonOpenMinute', label: 'Salón abierto (min)', ok: v => v >= 5 && v <= 9, goal: '5–9' },
@@ -24,24 +25,41 @@ const TARGETS = [
 ];
 
 const pad = (s, n) => String(s).padEnd(n);
+let failed = 0;
 for (const file of files) {
-  const r = JSON.parse(fs.readFileSync(file, 'utf8'));
-  console.log(`\n=== ${path.basename(file)} · ${r.version} · ${r.date} ===`);
+  let r;
+  try {
+    r = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    console.log(`\n=== ${path.basename(file)}: no se puede leer (${e.message}) ===`);
+    failed++;
+    continue;
+  }
+  if (!r || r.game !== 'MANSONDUMERD') console.log(`\n(aviso: ${path.basename(file)} no parece un informe de MANSONDUMERD)`);
+  const kpis = (r && r.kpis) || {};
+  const history = Array.isArray(r && r.history) ? r.history : [];
+  console.log(`\n=== ${path.basename(file)} · ${r.version || '?'} · ${r.date || '?'} ===`);
   for (const t of TARGETS) {
-    const v = r.kpis[t.key];
+    const v = kpis[t.key];
     const mark = v == null ? '  -  ' : t.ok(v) ? ' OK  ' : 'FUERA';
     console.log(`  ${mark} ${pad(t.label, 30)} ${pad(v == null ? '-' : v, 8)} objetivo ${t.goal}`);
   }
+  if (!history.length) { console.log('  (el informe no trae historia de bucles)'); continue; }
   // Ritmo real frente al simulador: salas por bucle y minuto acumulado
   console.log('\n  bucle | salas jugador / sim | min jugador / sim | compras');
-  for (const h of r.history) {
+  for (const h of history) {
     const s = simAt(h.loop);
-    console.log(`  ${String(h.loop).padStart(5)} | ${String(h.rooms).padStart(5)} / ${String(s.cleared).padEnd(5)}  | ${String((h.at / 60).toFixed(1)).padStart(6)} / ${String(s.minutes).padEnd(6)} | ${h.buys.join(', ')}`);
+    const at = Number.isFinite(h.at) ? (h.at / 60).toFixed(1) : '-';
+    console.log(`  ${String(h.loop).padStart(5)} | ${String(h.rooms).padStart(5)} / ${String(s ? s.cleared : '-').padEnd(5)}  | ${String(at).padStart(6)} / ${String(s ? s.minutes : '-').padEnd(6)} | ${(h.buys || []).join(', ')}`);
   }
-  const last = r.history[r.history.length - 1];
+  // Ritmo: en el último bucle que el simulador también jugó
+  const comparable = history.filter(h => simAt(h.loop) && Number.isFinite(h.at));
+  const last = comparable[comparable.length - 1];
   if (last) {
     const s = simAt(last.loop);
     const ratio = s.minutes ? (last.at / 60 / s.minutes).toFixed(2) : '-';
     console.log(`\n  Ritmo frente al simulador en el bucle ${last.loop}: x${ratio} (se espera entre x1,3 y x1,8)`);
   }
+  if (history.length > sim.log.length) console.log(`  El jugador necesitó ${history.length} bucles; el simulador, ${sim.log.length}.`);
 }
+process.exitCode = failed ? 1 : 0;
