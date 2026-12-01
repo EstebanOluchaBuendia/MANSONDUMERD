@@ -259,7 +259,7 @@ Es un servicio **nuevo**. No toques el que ya publica el juego.
   | Region | Europa, si se puede |
   | Branch | `feature/002-online` (en el paso 9 pasará a `main`) |
   | Language | Node |
-  | Root Directory | vacío |
+  | Root Directory | vacío (si no aparece, no hagas nada) |
   | Build Command | `npm ci --prefix server` |
   | Start Command | `node server/index.js` |
   | Instance / plan | **Free** |
@@ -279,7 +279,7 @@ Es un servicio **nuevo**. No toques el que ya publica el juego.
 
   No añadas `PORT`: lo pone Render.
 - [ ] Pulsa **Deploy web service**. Si cambias una variable más adelante: *Save, rebuild, and deploy*.
-- [ ] *Settings → Build → Build Filters*: incluye solo `server/**` y `src/**`, para no gastar minutos de compilación.
+- [ ] *Settings → Build → Build Filters → Edit → Add Included Path*: incluye solo `server/**` y `src/**`, para no gastar minutos de compilación.
 
 **7.4 Comprobar el servidor**
 
@@ -307,9 +307,8 @@ Después: **N18, N19 y N20**.
 
 - [ ] Confirma otra vez que Render **no tiene tarjeta** y mira el tráfico usado este mes.
 - [ ] Haz una copia de seguridad.
-- [ ] En Render, cambia el servidor a la rama `main` y deja `ALLOWED_ORIGINS` solo con la URL del juego. El `onlineUrl` de la rama ya es el definitivo.
 - [ ] En la medición de carga, el agente te pedirá añadir `METRICS_TOKEN` (cadena aleatoria). **Bórrala** de Render al acabar.
-- [ ] **Punto de parada 4:** fusiona en `main`. Prueba con `ONLINE_ALLOWLIST` limitada.
+- [ ] **Punto de parada 4:** con `ONLINE_ALLOWLIST` limitada, fusiona en `main`. **Solo después de fusionar**, en Render cambia el servidor a la rama `main` (antes, `main` no tiene `server/` y el despliegue falla) y deja `ALLOWED_ORIGINS` solo con la URL del juego. El `onlineUrl` de la rama ya es el definitivo. Espera el despliegue, abre `/health` y prueba una sala desde la web publicada.
 - [ ] Si todo va bien, pon `ONLINE_ALLOWLIST=*`.
 - [ ] A las 24 h y después cada semana: mira el tráfico en Render. El online debe cerrarse solo hacia 3,5 GB.
 
