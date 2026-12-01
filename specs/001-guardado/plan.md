@@ -100,7 +100,7 @@ revoke_sessions(p_user) -> void                                     -- service_r
 
 `save_put`: bloquea la fila; `base_rev=0` inserta; si la versión no coincide devuelve `{"status":"conflict","rev":n,"deleted":bool}`. **Reintento tras respuesta perdida:** si data, nombre y ranura ya son iguales, devuelve `{"status":"ok","rev":actual}`. Ranura ocupada por otro id → conflicto. Un id de otro usuario → error genérico. Sin permisos directos de INSERT/UPDATE/DELETE para `anon` ni `authenticated`.
 
-Función `account` (`verify_jwt=false`): `POST {action, …}`; `action` = `register|recover|delete`. Secretos: `INVITE_CODE`, `ACCOUNT_DOMAIN`, `ALLOWED_ORIGINS`, `PEPPER`, `MAX_ACCOUNTS`. Claves de límite = HMAC-SHA256 con `PEPPER` de IP o usuario. Respuestas `{ok:false,error}` con los códigos anteriores.
+Función `account` (`verify_jwt=false`): `POST {action, …}`; `action` = `register|recover|delete`. Secretos: `INVITE_CODE`, `ACCOUNT_DOMAIN`, `ALLOWED_ORIGINS`, `PEPPER`, `MAX_ACCOUNTS`. Claves de Supabase: Supabase da a la función `SUPABASE_URL` y los diccionarios JSON `SUPABASE_SECRET_KEYS` y `SUPABASE_PUBLISHABLE_KEYS` (usa la entrada `default`; nunca las antiguas `SUPABASE_SERVICE_ROLE_KEY`/`ANON_KEY`). Si falta un dato obligatorio: error 500 y en el registro solo el **nombre** que falta. Claves de límite = HMAC-SHA256 con `PEPPER` de IP o usuario. Respuestas `{ok:false,error}` con los códigos anteriores.
 
 `logic.js` (puro): `normalizeUsername`, `validPassword`, `makeRecoveryCode(bytes13) -> 20 caracteres en 5 grupos de 4` (alfabeto `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`, 100 bits), `normalizeCode`, `hashCode`, `safeEqual`.
 
