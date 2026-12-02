@@ -10,7 +10,7 @@ Toma la **primera sin marcar**, abre solo su fichero y sigue `AGENTS.md`. Al ter
 - [x] [S04](tasks/S04.md) · Comprobación inicial de Supabase · *medio*
 - [x] [S05](tasks/S05.md) · Tablas, permisos y funciones SQL · *medio*
 - [x] [S06](tasks/S06.md) · Función de cuentas · *potente*
-- [ ] [S07](tasks/S07.md) · Cliente de nube · *económico*
+- [x] [S07](tasks/S07.md) · Cliente de nube · *económico*
 - [ ] [S08](tasks/S08.md) · Pantallas de cuenta · *económico*
 - [ ] [S09](tasks/S09.md) · Cola de subida · *medio*
 - [ ] [S10](tasks/S10.md) · Conflictos y borrados entre dispositivos · *potente*
