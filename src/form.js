@@ -88,8 +88,64 @@
     });
   }
 
+  // Muestra un código que hay que guardar (recuperación de cuenta): texto seleccionable, COPIAR y una casilla
+  // obligatoria antes de CONTINUAR. Escape no lo cierra: el código solo se ve esta vez y no se guarda en el navegador.
+  function showCode({ title, note = '', code, confirmLabel = 'LO HE GUARDADO', continueLabel = 'CONTINUAR' } = {}) {
+    if (current) return Promise.resolve(false);
+    const back = document.activeElement;
+    return new Promise(resolve => {
+      const dialog = el('dialog', { id: 'md-form', className: 'code-dialog' });
+      dialog.setAttribute('aria-labelledby', 'md-form-title');
+      dialog.append(el('h2', { id: 'md-form-title', textContent: title }));
+      if (note) dialog.append(el('p', { className: 'note', id: 'md-form-note', textContent: note }));
+      const shown = el('p', { className: 'code', textContent: code, tabIndex: 0 });
+      shown.setAttribute('aria-label', `Código: ${code.split('').join(' ')}`);
+      const status = el('p', { className: 'err' });
+      status.setAttribute('role', 'status');
+      const copyBtn = el('button', { type: 'button', textContent: 'COPIAR' });
+      const check = el('input', { type: 'checkbox', id: 'md-form-saved' });
+      const label = el('label', { htmlFor: 'md-form-saved', className: 'check' }, check, document.createTextNode(` ${confirmLabel}`));
+      const okBtn = el('button', { type: 'button', className: 'ok', textContent: continueLabel, disabled: true });
+      dialog.append(shown, el('div', { className: 'btns left' }, copyBtn), label, status, el('div', { className: 'btns' }, okBtn));
+      document.body.append(dialog);
+
+      const finish = () => {
+        if (!current || current.dialog !== dialog) return;
+        current = null;
+        if (dialog.open) dialog.close();
+        dialog.remove();
+        try { if (back && typeof back.focus === 'function') back.focus(); } catch { /* nada */ }
+        resolve(true);
+      };
+      const selectCode = () => {
+        const range = document.createRange();
+        range.selectNodeContents(shown);
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      };
+      copyBtn.addEventListener('click', async () => {
+        let copied = false;
+        try { await navigator.clipboard.writeText(code); copied = true; } catch {
+          try { selectCode(); copied = document.execCommand('copy'); } catch { copied = false; }
+        }
+        status.textContent = copied ? 'COPIADO.' : 'NO SE PUDO COPIAR: SELECCIÓNALO Y CÓPIALO A MANO.';
+      });
+      shown.addEventListener('focus', selectCode);
+      check.addEventListener('change', () => { okBtn.disabled = !check.checked; });
+      okBtn.addEventListener('click', () => { if (check.checked) finish(); });
+      dialog.addEventListener('cancel', e => e.preventDefault()); // Escape no pierde el código
+      dialog.addEventListener('close', () => { if (current && current.dialog === dialog) dialog.showModal(); });
+
+      current = { dialog, submit: () => { if (check.checked) finish(); }, cancel: () => {} };
+      dialog.showModal();
+      shown.focus();
+    });
+  }
+
   MD.form = {
     open,
+    showCode,
     isOpen: () => Boolean(current),
     // Para el mando, que no escribe: A acepta lo que haya (el nombre por defecto) y B cancela
     submit: () => { if (current) current.submit(); },

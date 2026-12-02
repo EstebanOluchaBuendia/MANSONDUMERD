@@ -33,6 +33,13 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
 #md-form button.ok { background: #8c2a32; }
 #md-form button:focus-visible { outline: 2px solid #f0c860; outline-offset: 2px; }
 #md-form button:disabled { opacity: 0.6; }
+#md-form .code { margin: 8px 0; padding: 10px; font-size: 20px; font-weight: 700; letter-spacing: 1px; text-align: center;
+  color: #f0c860; background: #0d0a10; border: 2px dashed #7d6a78; -webkit-user-select: all; user-select: all; overflow-wrap: anywhere; }
+#md-form .code:focus { outline: 2px solid #f0c860; outline-offset: 1px; }
+#md-form .check { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; cursor: pointer; }
+#md-form .check input { width: 22px; height: 22px; margin: 0; accent-color: #8c2a32; }
+#md-form .btns.left { justify-content: flex-start; margin-top: 0; }
+
 /* Ventanas bajas (el juego a escala 1, móvil apaisado): todo a la vista sin desplazarse */
 @media (max-height: 360px) {
   #md-form { padding: 8px 10px; font-size: 12px; }
@@ -43,4 +50,7 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
   #md-form .err { min-height: 0; margin: 4px 0 0; }
   #md-form .btns { margin-top: 6px; }
   #md-form button { min-height: 28px; padding: 4px 10px; font-size: 12px; }
+  #md-form .code { margin: 4px 0; padding: 4px; font-size: 14px; }
+  #md-form .check { margin: 4px 0 0; }
+  #md-form .check input { width: 16px; height: 16px; }
 }

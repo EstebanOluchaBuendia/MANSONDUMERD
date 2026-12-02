@@ -97,7 +97,11 @@
       if (open) list.push({ label: 'CONTINUAR', fn: () => (MD.meta.started ? continueGame() : go('intro')) });
       list.push({ label: 'NUEVA PARTIDA', fn: () => go('slots', { mode: 'new' }) });
       list.push({ label: 'CARGAR PARTIDA', fn: () => go('slots', { mode: 'load' }) });
-      if (MD.config && MD.config.supabaseUrl && SC.account) list.push({ label: 'CUENTA', fn: () => go('account') });
+      // Solo con la nube configurada y desde https/localhost (desde file:// no hay cuenta)
+      if (SC.account && MD.cloud && MD.cloud.enabled()) {
+        const u = MD.cloud.user();
+        list.push({ label: u ? `CUENTA: ${u.username.toUpperCase()}` : 'CUENTA', fn: () => go('account') });
+      }
       if (open && MD.meta.won) list.push({ label: 'CONTRARRELOJ', fn: () => startLoop('trial') });
       if (open && MD.meta.started) list.push({ label: 'ESTADÍSTICAS', fn: () => go('stats', { back: 'title' }) });
       list.push({ label: 'OPCIONES', fn: () => go('options', { back: 'title' }) });
@@ -799,7 +803,7 @@
   function update(dt) {
     t += dt;
     // Tiempo de juego (§8.4): sin contar menús ni la pausa, donde el reloj está detenido
-    if (!['title', 'slots', 'stats', 'options', 'pause'].includes(current)) MD.meta.stats.playTime += dt;
+    if (!['title', 'slots', 'account', 'stats', 'options', 'pause'].includes(current)) MD.meta.stats.playTime += dt;
     if (current !== 'play') MD.play.prewarm(); // fondos de sala listos antes de entrar
     if (SC[current].update) SC[current].update(dt);
   }
