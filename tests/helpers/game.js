@@ -39,6 +39,7 @@ function createGame({ storage = memoryStorage(), files = {} } = {}) {
     removeEventListener: noop,
     document: { getElementById: () => null, addEventListener: noop, hidden: false },
     console,
+    crypto: globalThis.crypto,
     performance,
     setTimeout,
     clearTimeout,
@@ -55,6 +56,7 @@ function createGame({ storage = memoryStorage(), files = {} } = {}) {
   ctx.MD = ctx.window.MD;
   const MD = ctx.MD;
   load('src/data.js');
+  load('src/config.js');
   MD.gfx = proxy();
   MD.audio = proxy();
   MD.font = proxy();
@@ -63,7 +65,7 @@ function createGame({ storage = memoryStorage(), files = {} } = {}) {
     axis: () => ({ x: input.x, y: input.y }),
     held: name => (name === 'action' ? input.action : false),
   };
-  for (const file of ['src/state.js', 'src/creatures.js', 'src/play.js']) load(file);
+  for (const file of ['src/meta.js', 'src/saves.js', 'src/state.js', 'src/creatures.js', 'src/play.js']) load(file);
 
   return {
     MD,

@@ -8,7 +8,6 @@
   const font = MD.font;
   const g = MD.gfx;
   const SONGS = ['ragtime', 'nocturno', 'engranajes'];
-  const GHOST_KEY = 'mansondumerd-fantasma';
 
   // ---- Salas: se analizan una vez a partir del ASCII ----
   function parseRoom(def) {
@@ -859,7 +858,7 @@
   // ---- Contrarreloj: fantasma de la mejor ruta ----
   function loadGhost() {
     try {
-      const g0 = JSON.parse(localStorage.getItem(GHOST_KEY));
+      const g0 = MD.state.ghost(); // fantasma de la ranura abierta
       return g0 && Array.isArray(g0.frames) ? g0 : null;
     } catch { return null; }
   }
@@ -873,7 +872,7 @@
   }
 
   function saveGhost() {
-    try { localStorage.setItem(GHOST_KEY, JSON.stringify({ time: run.elapsed, frames: run.ghostLog })); } catch { /* sin espacio: no pasa nada */ }
+    MD.state.setGhost({ time: run.elapsed, frames: run.ghostLog }); // sin espacio: no pasa nada
   }
 
   // ---- Render ----
