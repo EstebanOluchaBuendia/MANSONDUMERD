@@ -71,7 +71,23 @@ function makeCloud(env = cloudEnv()) {
     return res.data;
   }
 
+  // API de datos (PostgREST). Sin token: rol anon (clave pública). key 'secret': service_role.
+  const rest = (pathAndQuery, opts = {}) => call(`/rest/v1/${pathAndQuery}`, opts);
+  const rpc = (fn, args, opts = {}) => call(`/rest/v1/rpc/${fn}`, { ...opts, method: 'POST', body: args });
+
+  // Claves de auth_attempts usadas por las pruebas: se borran una a una por su valor exacto
+  const attemptKeys = new Set();
+  const attemptKey = () => { const k = `zz_${rand(8)}`; attemptKeys.add(k); return k; };
+
   const login = u => call('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: u.email, password: u.password } });
+  // Cuenta zz_ nueva con sesión: { username, email, password, id, token, refreshToken }
+  async function makeSession() {
+    const u = await makeUser();
+    if (!u.res.ok) throw new Error(`alta zz_ rechazada: ${u.res.status}`);
+    const r = await login(u);
+    if (!r.ok) throw new Error(`login zz_ rechazado: ${r.status}`);
+    return { ...u, token: r.data.access_token, refreshToken: r.data.refresh_token };
+  }
   const refresh = token => call('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: token } });
   const getUser = accessToken => call('/auth/v1/user', { token: accessToken });
 
@@ -85,6 +101,11 @@ function makeCloud(env = cloudEnv()) {
   // Borra todo lo que creó esta ejecución (sus filas caen en cascada con la cuenta). Devuelve lo que no pudo borrar.
   async function cleanup() {
     const left = [];
+    for (const k of [...attemptKeys]) {
+      const res = await rest(`auth_attempts?key=eq.${encodeURIComponent(k)}`, { method: 'DELETE', key: 'secret' });
+      if (res.ok || res.status === 404) attemptKeys.delete(k); // 404: la tabla aún no existe, no hay fila
+      else left.push(`auth_attempts:${k}`);
+    }
     for (const id of [...created]) {
       try {
         const res = await deleteUser(id);
@@ -94,7 +115,10 @@ function makeCloud(env = cloudEnv()) {
     return left;
   }
 
-  return { env, call, emailOf, newCredentials, makeUser, adopt, login, refresh, getUser, deleteUser, cleanup, created };
+  return {
+    env, call, rest, rpc, emailOf, newCredentials, makeUser, makeSession, adopt, login, refresh, getUser,
+    deleteUser, attemptKey, cleanup, created,
+  };
 }
 
 module.exports = { cloudEnv, skipCloud, makeCloud, rand, ZZ };

@@ -8,7 +8,7 @@ Toma la **primera sin marcar**, abre solo su fichero y sigue `AGENTS.md`. Al ter
 - [x] [S02](tasks/S02.md) · Pantallas de ranuras · *medio*
 - [x] [S03](tasks/S03.md) · Guardar ahora, estados y cierre · *económico* · **punto de parada 1**
 - [x] [S04](tasks/S04.md) · Comprobación inicial de Supabase · *medio*
-- [ ] [S05](tasks/S05.md) · Tablas, permisos y funciones SQL · *medio*
+- [x] [S05](tasks/S05.md) · Tablas, permisos y funciones SQL · *medio*
 - [ ] [S06](tasks/S06.md) · Función de cuentas · *potente*
 - [ ] [S07](tasks/S07.md) · Cliente de nube · *económico*
 - [ ] [S08](tasks/S08.md) · Pantallas de cuenta · *económico*
