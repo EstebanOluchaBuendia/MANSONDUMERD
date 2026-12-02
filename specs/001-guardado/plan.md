@@ -63,7 +63,7 @@ saves.migrateV2() -> { migrated, notice }   saves.clearOwner(o)
 
 `write` relee el registro: si su `rev` es mayor que la que esta pestaña abrió, o cambió el `id`, devuelve `stale`. Si no cambia `meta`, no escribe. `name` inválido o ranura fuera de 1–3: lanza `TypeError`.
 
-Fachada: `MD.state.openSlot(n)`, `newSlot(n,name)`, `saveNow() -> boolean`, `status(n)`, `active()`, `ghost()`/`setGhost(g)` (fantasma de la ranura abierta), `saves` (el almacén); se conservan `save`, `reset`, `sanitize`, `lv`, `notice`, `clearNotice`, `canSave`, `stale`. Sin ranura activa, `save()` devuelve `false` y no escribe.
+Fachada: `MD.state.openSlot(n)`, `newSlot(n,name)`, `saveNow() -> boolean`, `status(n)`, `active()`, `ghost()`/`setGhost(g)` (fantasma de la ranura abierta), `slots()`, `copySlot(from,to,name)`, `renameSlot(n,name)`, `removeSlot(n)` (mantienen coherente la ranura abierta), `saves` (el almacén); se conservan `save`, `reset`, `sanitize`, `lv`, `notice`, `clearNotice`, `canSave`, `stale`. Sin ranura activa, `save()` devuelve `false` y no escribe.
 
 `status`: `local | syncing | cloud | offline | conflict | error` → `GUARDADO AQUÍ | SUBIENDO | EN LA NUBE | SIN CONEXIÓN | CONFLICTO | NO SE PUDO GUARDAR`.
 

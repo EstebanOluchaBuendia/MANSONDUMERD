@@ -62,25 +62,20 @@
   SC.title = {
     enter() {
       this.sel = 0;
-      this.confirm = false;
       this.flash = 0;
       this.nextFlash = 3 + Math.random() * 4;
       MD.audio.music('vals');
     },
+    // CONTINUAR, CONTRARRELOJ y ESTADÍSTICAS usan la ranura activa (la última abierta)
     items() {
-      if (this.confirm) {
-        return [
-          { label: 'NO, VOLVER', fn: () => { this.confirm = false; this.sel = 0; } },
-          { label: 'SÍ, BORRAR Y EMPEZAR', fn: () => { MD.state.reset(); go('intro'); } },
-        ];
-      }
+      const open = MD.state.active() != null;
       const list = [];
-      if (MD.meta.started) list.push({ label: 'CONTINUAR', fn: continueGame });
-      list.push({ label: 'NUEVA PARTIDA', fn: () => {
-        if (MD.meta.started) { this.confirm = true; this.sel = 0; } else { MD.state.reset(); go('intro'); }
-      } });
-      if (MD.meta.won) list.push({ label: 'CONTRARRELOJ', fn: () => startLoop('trial') });
-      if (MD.meta.started) list.push({ label: 'ESTADÍSTICAS', fn: () => go('stats', { back: 'title' }) });
+      if (open) list.push({ label: 'CONTINUAR', fn: () => (MD.meta.started ? continueGame() : go('intro')) });
+      list.push({ label: 'NUEVA PARTIDA', fn: () => go('slots', { mode: 'new' }) });
+      list.push({ label: 'CARGAR PARTIDA', fn: () => go('slots', { mode: 'load' }) });
+      if (MD.config && MD.config.supabaseUrl && SC.account) list.push({ label: 'CUENTA', fn: () => go('account') });
+      if (open && MD.meta.won) list.push({ label: 'CONTRARRELOJ', fn: () => startLoop('trial') });
+      if (open && MD.meta.started) list.push({ label: 'ESTADÍSTICAS', fn: () => go('stats', { back: 'title' }) });
       list.push({ label: 'OPCIONES', fn: () => go('options', { back: 'title' }) });
       return list;
     },
@@ -94,7 +89,6 @@
       this.flash = Math.max(0, this.flash - dt);
     },
     key(a) {
-      if (a === 'back' && this.confirm) { this.confirm = false; this.sel = 0; MD.audio.sfx('move'); return; }
       menuKey(this, a);
     },
     render(c) {
@@ -113,7 +107,6 @@
       g.R(c, MD.W / 2 - 80, y0 - 6, 160, n * 12 + 8, P.ink);
       g.dither(c, MD.W / 2 - 84, y0 - 6, 4, n * 12 + 8, 0.5, P.ink);
       g.dither(c, MD.W / 2 + 80, y0 - 6, 4, n * 12 + 8, 0.5, P.ink);
-      if (this.confirm) text(c, '¿BORRAR TODO EL PROGRESO?', MD.W / 2, y0 - 16, P.wine4, { align: 'center', shadow: P.ink });
       drawMenu(c, this, y0, MD.W / 2, 12);
       const notice = MD.state.notice();
       if (notice) text(c, notice, MD.W / 2, 60, P.clean, { align: 'center', shadow: P.ink });
@@ -766,7 +759,7 @@
   function update(dt) {
     t += dt;
     // Tiempo de juego (§8.4): sin contar menús ni la pausa, donde el reloj está detenido
-    if (!['title', 'stats', 'options', 'pause'].includes(current)) MD.meta.stats.playTime += dt;
+    if (!['title', 'slots', 'stats', 'options', 'pause'].includes(current)) MD.meta.stats.playTime += dt;
     if (current !== 'play') MD.play.prewarm(); // fondos de sala listos antes de entrar
     if (SC[current].update) SC[current].update(dt);
   }
@@ -789,13 +782,23 @@
     else MD.state.save();
   }
 
+  // Atajos de prueba (#jugar, #tienda): sin ranura abierta, usan la primera libre o la 1
+  function ensureSlot() {
+    if (MD.state.active() != null) return;
+    const free = MD.state.slots().indexOf(null) + 1;
+    if (free) MD.state.newSlot(free, `PARTIDA ${free}`);
+    else MD.state.openSlot(1);
+  }
+
   function boot() {
     applySettings();
     const debug = location.hash.slice(1);
-    if (debug === 'jugar') { MD.meta.started = true; startLoop(); return; }
-    if (debug === 'tienda') { MD.meta.started = true; go('shop'); return; }
+    if (debug === 'jugar') { ensureSlot(); MD.meta.started = true; startLoop(); return; }
+    if (debug === 'tienda') { ensureSlot(); MD.meta.started = true; go('shop'); return; }
     go('title');
   }
 
   MD.scenes = { boot, handle, update, render, onHide, toMidnight, toVictory, current: () => current };
+  // Piezas para las escenas que viven en otros archivos (scenes-saves.js, scenes-account.js)
+  MD.sceneKit = { SC, go, region, menuKey, drawMenu, text, startLoop, continueGame };
 })();

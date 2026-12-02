@@ -18,9 +18,16 @@
   // (pulsar con el dedo no cuenta). Se escucha en todos para que el primer toque ya suene.
   for (const ev of ['keydown', 'pointerup', 'touchend', 'click']) addEventListener(ev, () => MD.audio.init(), true);
 
+  // Escribiendo en un campo o con un formulario abierto, las teclas son del formulario, no del juego
+  const typing = e => {
+    const el = e.target;
+    return Boolean(el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || '')));
+  };
+  const formOpen = () => Boolean(MD.form && MD.form.isOpen());
+
   addEventListener('keydown', e => {
     const action = KEYS[e.code];
-    if (!action || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!action || e.ctrlKey || e.metaKey || e.altKey || typing(e) || formOpen()) return;
     e.preventDefault();
     if (!e.repeat) queue.push({ type: 'key', action });
     codes.add(e.code);
@@ -106,14 +113,22 @@
     // el stick también navega los menús
     if (ax < -0.6) now.add('left'); if (ax > 0.6) now.add('right');
     if (ay < -0.6) now.add('up'); if (ay > 0.6) now.add('down');
-    for (const a of now) if (!padHeld.has(a)) queue.push({ type: 'key', action: a });
+    for (const a of now) {
+      if (padHeld.has(a)) continue;
+      // Con un formulario abierto el mando no mueve el juego: A acepta y B cancela
+      if (!formOpen()) queue.push({ type: 'key', action: a });
+      else if (a === 'action') MD.form.submit();
+      else if (a === 'back') MD.form.cancel();
+    }
     padHeld.clear();
     now.forEach(a => padHeld.add(a));
   }
 
-  const held = action => touchHeld.has(action) || padHeld.has(action) || [...codes].some(c => KEYS[c] === action);
+  const held = action => !formOpen()
+    && (touchHeld.has(action) || padHeld.has(action) || [...codes].some(c => KEYS[c] === action));
 
   function axis() {
+    if (formOpen()) return { x: 0, y: 0 };
     if (joy.x || joy.y) return { x: joy.x, y: joy.y };
     if (pad.x || pad.y) return { x: pad.x, y: pad.y };
     return {

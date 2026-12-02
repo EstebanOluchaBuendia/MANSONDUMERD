@@ -15,3 +15,32 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
 #t-a { width: 84px; height: 84px; background: #8c2a32cc; }
 #t-pause { width: 48px; height: 48px; }
 #t-b { width: 64px; height: 64px; background: #34467acc; }
+
+/* Formularios (form.js): texto que el canvas no puede pedir */
+#md-form { box-sizing: border-box; width: min(92vw, 420px); padding: 16px 18px; color: #f4ece0; background: #1c1721;
+  border: 2px solid #7d6a78; font: 16px monospace; -webkit-user-select: text; user-select: text; touch-action: auto; }
+#md-form::backdrop { background: #0d0a10cc; }
+#md-form h2 { margin: 0 0 8px; font-size: 18px; color: #f0c860; }
+#md-form .note { margin: 0 0 6px; color: #a8949c; }
+#md-form label { display: block; margin: 12px 0 4px; }
+#md-form input { box-sizing: border-box; width: 100%; padding: 8px; font: inherit; color: #f4ece0; background: #0d0a10;
+  border: 2px solid #5a4858; border-radius: 0; }
+#md-form input:focus { outline: 2px solid #f0c860; outline-offset: 1px; }
+#md-form .err { min-height: 1.3em; margin: 10px 0 0; color: #e8766a; }
+#md-form .btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 12px; }
+#md-form button { min-height: 44px; padding: 8px 14px; font: 700 16px monospace; color: #f4ece0; background: #3e3140;
+  border: 2px solid #7d6a78; }
+#md-form button.ok { background: #8c2a32; }
+#md-form button:focus-visible { outline: 2px solid #f0c860; outline-offset: 2px; }
+#md-form button:disabled { opacity: 0.6; }
+/* Ventanas bajas (el juego a escala 1, móvil apaisado): todo a la vista sin desplazarse */
+@media (max-height: 360px) {
+  #md-form { padding: 8px 10px; font-size: 12px; }
+  #md-form h2 { margin: 0 0 4px; font-size: 14px; }
+  #md-form .note { display: none; }
+  #md-form label { margin: 4px 0 2px; }
+  #md-form input { padding: 4px 6px; }
+  #md-form .err { min-height: 0; margin: 4px 0 0; }
+  #md-form .btns { margin-top: 6px; }
+  #md-form button { min-height: 28px; padding: 4px 10px; font-size: 12px; }
+}

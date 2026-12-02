@@ -52,7 +52,25 @@
     if (s !== lastSettings && saves.setSettings(MD.meta.settings)) lastSettings = s;
   }
 
+  // Copiar, renombrar o borrar pasa por aquí para que la ranura abierta siga siendo coherente
+  function copySlot(from, to, name) {
+    if (slot === from) save(); // copia lo último, no lo de hace dos segundos
+    const rec = saves.copy(from, to, name);
+    if (rec && to === slot) openSlot(to);
+    return Boolean(rec);
+  }
+  const renameSlot = (n, name) => Boolean(saves.rename(n, name));
+  function removeSlot(n) {
+    if (!saves.remove(n)) return false;
+    if (n === slot) {
+      slot = null;
+      MD.meta = { ...MD.freshMeta(), settings: MD.meta.settings };
+    }
+    return true;
+  }
+
   function save() {
+    if (slot == null && !stale) saveSettings(); // sin partida abierta, las opciones se guardan igual
     if (stale || slot == null) return false;
     const r = saves.write(slot, MD.meta);
     if (r.ok) {
@@ -95,12 +113,11 @@
     }
   });
 
-  // ---- Arranque provisional (hasta S02): migra v2 y abre la ranura activa, o crea la 1 ----
+  // ---- Arranque: migra v2 y abre la última ranura usada; sin ella, el título pide elegir ----
   notice = saves.migrateV2().notice;
   MD.meta = { ...MD.freshMeta(), settings: storedSettings() };
-  const first = [saves.active(), 1, 2, 3].find(n => n && saves.get(n));
-  if (first) openSlot(first);
-  else newSlot(1, 'PARTIDA 1'); // si no cabe, se juega con MD.meta en memoria y save() devuelve false
+  const last = saves.active();
+  if (last) openSlot(last);
   try {
     localStorage.setItem('mansondumerd-prueba', '1');
     localStorage.removeItem('mansondumerd-prueba');
@@ -118,6 +135,10 @@
     stale: () => stale,
     openSlot,
     newSlot,
+    copySlot,
+    renameSlot,
+    removeSlot,
+    slots: () => saves.list(),
     status: () => 'local',
     active: () => slot,
     ghost: () => (slot == null ? null : saves.ghost(slot)),
