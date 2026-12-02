@@ -3,7 +3,7 @@
 Toma la **primera sin marcar**, abre solo su fichero y sigue `AGENTS.md`. Al terminar: pruebas, marcar, un commit y fin.
 
 - [x] C01 · `AGENTS.md`, `CLAUDE.md` y `GEMINI.md`
-- [ ] [C02](tasks/C02.md) · Pruebas de la lógica sin navegador · *económico*
+- [x] [C02](tasks/C02.md) · Pruebas de la lógica sin navegador · *económico*
 - [ ] [S01](tasks/S01.md) · Almacén de ranuras y migración · *potente*
 - [ ] [S02](tasks/S02.md) · Pantallas de ranuras · *medio*
 - [ ] [S03](tasks/S03.md) · Guardar ahora, estados y cierre · *económico* · **punto de parada 1**

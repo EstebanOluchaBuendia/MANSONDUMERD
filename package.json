@@ -1,0 +1,11 @@
+{
+  "name": "mansondumerd",
+  "private": true,
+  "description": "Juego incremental en JavaScript puro",
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "scripts": {
+    "test": "node tools/check-data.js && node tools/check-assets.js && node tools/balance-sim.js && node --test \"tests/**/*.test.js\""
+  }
+}
