@@ -43,6 +43,16 @@ el refresco deja de funcionar al momento.
 
 La cuenta se borró al terminar. No queda ninguna cuenta `zz_` de estas pruebas.
 
+## 4. Función `account` (S06, GUIA paso 5) — ✅ 2026-12-02
+
+- Secretos puestos con Supabase CLI 3.5.0 (`secrets set --env-file`, archivo temporal borrado al terminar):
+  `INVITE_CODE` (el mismo de `.env`), `ACCOUNT_DOMAIN=players.invalid`,
+  `ALLOWED_ORIGINS=http://localhost:8080,https://mansondumerd.onrender.com`, `PEPPER` (aleatorio, 32 bytes; no se
+  guarda en ningún otro sitio: si se cambia, solo se reinician los contadores de intentos), `MAX_ACCOUNTS=100`.
+- Desplegada con `functions deploy account --remote=… --use-api`.
+- `tests/cloud/account.test.js`: 6/6 (origen no permitido, invitación mala/buena/repetida, recuperación, carrera de
+  recuperaciones, límite de 5/h por usuario, borrado de cuenta con sus filas).
+
 ## Estado
 
-Las tres comprobaciones están hechas. Se puede seguir con S05.
+S04 a S06 comprobados contra producción.
