@@ -6,7 +6,7 @@
     ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
     Space: 'action', KeyJ: 'action', KeyZ: 'action',
     Enter: 'confirm', NumpadEnter: 'confirm',
-    Escape: 'back', KeyX: 'back', KeyP: 'pause', KeyR: 'start',
+    Escape: 'back', KeyX: 'back', KeyP: 'pause', KeyR: 'start', KeyG: 'save',
     ShiftLeft: 'dash', ShiftRight: 'dash', KeyK: 'dash', KeyL: 'dash', KeyM: 'map', Tab: 'map',
   };
   const codes = new Set();

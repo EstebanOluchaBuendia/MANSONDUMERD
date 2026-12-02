@@ -28,6 +28,30 @@
     MD.audio.setMusicOn(s.music !== false);
   }
 
+  // ---- Estado del guardado (plan §3) ----
+  const STATUS_TEXT = {
+    local: 'GUARDADO AQUÍ', syncing: 'SUBIENDO', cloud: 'EN LA NUBE',
+    offline: 'SIN CONEXIÓN', conflict: 'CONFLICTO', error: 'NO SE PUDO GUARDAR',
+  };
+  const STATUS_SHORT = { local: 'GUARDADO', syncing: 'SUBIENDO', cloud: 'EN LA NUBE', offline: 'SIN RED', conflict: 'CONFLICTO', error: 'NO GUARDADO' };
+  const statusColor = st => (st === 'error' || st === 'conflict' ? P.wine4 : st === 'local' || st === 'cloud' ? P.clean : P.ash);
+  // Indicador de la ranura abierta; devuelve su ancho (0 si no hay partida abierta)
+  function drawStatus(c, x, y, { align = 'right', short = false } = {}) {
+    const st = MD.state.status();
+    if (!st) return 0;
+    const label = (short ? STATUS_SHORT : STATUS_TEXT)[st];
+    text(c, label, x, y, statusColor(st), { align, shadow: P.ink });
+    return font.measure(label);
+  }
+  // Guardar a petición del jugador: siempre se anuncia, salga bien o mal
+  function saveNow() {
+    if (current === 'play' || current === 'pause') MD.play.saveProgress();
+    const ok = MD.state.saveNow();
+    MD.audio.sfx(ok ? 'select' : 'deny');
+    MD.say(ok ? 'Progreso guardado' : 'No se pudo guardar la partida');
+    return ok;
+  }
+
   function startLoop(mode = 'normal') {
     MD.play.newRun(mode);
     go('play');
@@ -114,6 +138,7 @@
       else if (MD.state.stale()) text(c, 'OTRA PESTAÑA TIENE LA PARTIDA: ESTA NO GUARDA', MD.W / 2, 60, P.wine4, { align: 'center', shadow: P.ink });
       // Un botón de mando no cuenta como gesto para el navegador: el sonido necesita una tecla o un clic
       else if (!MD.audio.running() && padConnected()) text(c, 'CON MANDO: PULSA UNA TECLA O HAZ CLIC PARA OÍRLO', MD.W / 2, 60, P.ash, { align: 'center', shadow: P.ink });
+      drawStatus(c, MD.W - 4, 4);
       if (MD.meta.won) text(c, '* MANSIÓN LIMPIA *', MD.W - 4, MD.H - 9, P.gold2, { align: 'right' });
       text(c, VERSION, 4, MD.H - 9, P.mauve);
     },
@@ -198,11 +223,15 @@
 
   // ---- Pausa ----
   SC.pause = {
-    enter() { this.sel = 0; MD.play.saveProgress(); },
+    enter(d = {}) { this.sel = d.sel || 0; this.msg = ''; MD.play.saveProgress(); },
     items() {
       const trial = MD.play.mode() === 'trial';
       return [
         { label: 'CONTINUAR', fn: () => go('play') },
+        // Guarda lo cobrado; el bucle en sí no se puede retomar (todo se regenera)
+        { label: 'GUARDAR AHORA', fn: () => {
+          this.msg = saveNow() ? 'PROGRESO GUARDADO. EL BUCLE NO SE PUEDE RETOMAR' : 'NO SE PUDO GUARDAR';
+        } },
         { label: trial ? 'ABANDONAR' : 'TOCAR LAS DOCE YA', fn: () => toMidnight() },
         { label: 'OPCIONES', fn: () => go('options', { back: 'pause' }) },
         { label: 'ESTADÍSTICAS', fn: () => go('stats', { back: 'pause' }) },
@@ -219,11 +248,13 @@
       g.dither(c, 0, 0, MD.W, MD.H, 0.6, P.ink);
       const withPlan = lv('plano') > 0;
       const cx = withPlan ? 248 : MD.W / 2;
-      g.box(c, cx - 70, 36, 140, 110);
-      text(c, 'PAUSA', cx, 44, P.gold2, { align: 'center', scale: 2 });
-      drawMenu(c, this, 68, cx, 14);
+      g.box(c, cx - 70, 30, 140, 126);
+      text(c, 'PAUSA', cx, 38, P.gold2, { align: 'center', scale: 2 });
+      drawMenu(c, this, 60, cx, 14);
       if (withPlan) MD.play.drawPlan(c, 6, 42, false);
-      text(c, 'EL RELOJ ESTÁ DETENIDO', MD.W / 2, 156, P.ash, { align: 'center', shadow: P.ink });
+      drawStatus(c, cx, 143, { align: 'center' }); // dentro del recuadro: arriba a la derecha está el HUD
+      if (this.msg) text(c, this.msg, MD.W / 2, 158, this.msg.startsWith('NO') ? P.wine4 : P.clean, { align: 'center', shadow: P.ink });
+      else text(c, 'EL RELOJ ESTÁ DETENIDO', MD.W / 2, 158, P.ash, { align: 'center', shadow: P.ink });
     },
   };
 
@@ -550,7 +581,12 @@
   // el resumen no compra sin querer) y, con el dedo, la primera pulsación en una fila solo la elige.
   const SHOP_GRACE = 0.4;
   SC.shop = {
-    enter(d) { this.tab = 0; this.sel = 0; this.scroll = 0; this.armed = -1; this.notice = d.notice || ''; MD.audio.music('vals'); },
+    enter(d) { this.tab = 0; this.sel = 0; this.scroll = 0; this.armed = -1; this.notice = d.notice || ''; this.bad = false; MD.audio.music('vals'); },
+    save() {
+      const ok = saveNow();
+      this.notice = ok ? 'PARTIDA GUARDADA.' : 'NO SE PUDO GUARDAR.';
+      this.bad = !ok;
+    },
     items() {
       const tab = MD.TABS[this.tab].id;
       return tab === 'reloj' ? [MD.CLOCK_ITEM, ...MD.UPGRADES.filter(u => u.tab === 'reloj')] : MD.UPGRADES.filter(u => u.tab === tab);
@@ -578,6 +614,7 @@
       else if (a === 'up') { this.sel = (this.sel + n) % (n + 1); MD.audio.sfx('move'); this.announceSel(); }
       else if (a === 'down') { this.sel = (this.sel + 1) % (n + 1); MD.audio.sfx('move'); this.announceSel(); }
       else if (a === 'start') { if (!ready) return; MD.audio.sfx('select'); startLoop(); return; }
+      else if (a === 'save') { this.save(); return; }
       else if (a === 'confirm' || a === 'action') {
         if (!ready) return;
         if (this.sel === n) { MD.audio.sfx('select'); startLoop(); return; }
@@ -594,7 +631,7 @@
       text(c, MD.fmt(meta.coins), 223, 3, P.gold3);
       c.drawImage(g.gearIcon, 276, 3);
       text(c, String(meta.gears), 285, 3, P.bone);
-      text(c, this.notice || anselmoTip(), 6, 14, this.notice ? P.clean : P.mauve);
+      text(c, this.notice || anselmoTip(), 6, 14, this.bad ? P.wine4 : this.notice ? P.clean : P.mauve);
       let x = 4;
       MD.TABS.forEach((tab, i) => {
         const w = font.measure(tab.name) + 8;
@@ -646,7 +683,7 @@
         lines = font.wrap(info.desc, 52).slice(0, 2);
         const opens = info.state === 'locked' ? [] : unlocks(selected);
         if (opens.length) lines.push(`DESBLOQUEA: ${opens.join(', ')}`);
-      } else lines = ['←→ RAMA · ↑↓ ELEGIR · ESPACIO COMPRAR · R EMPEZAR'];
+      } else lines = ['←→ RAMA · ↑↓ ELEGIR · ESPACIO COMPRAR · R EMPEZAR', 'G GUARDAR (O TOCA EL ESTADO, ABAJO A LA IZQUIERDA)'];
       lines.slice(0, 3).forEach((l, i) => text(c, l, 6, 136 + i * 9, l.startsWith('DESBLOQUEA') ? P.gold1 : P.ash));
       const startSel = this.sel === items.length;
       const label = `VOLVER A LAS ${MD.clockText(MD.CLOCK[meta.clockLevel])}`;
@@ -654,6 +691,9 @@
       g.box(c, MD.W / 2 - bw / 2, 164, bw, 15, startSel ? P.wine2 : P.wine1, startSel ? P.gold2 : P.gold0);
       text(c, label, MD.W / 2, 168, startSel ? P.gold3 : P.bone, { align: 'center' });
       region(MD.W / 2 - bw / 2, 164, bw, 15, () => { if (t < SHOP_GRACE) return; MD.audio.sfx('select'); startLoop(); });
+      // Estado del guardado: tocarlo guarda (como la tecla G)
+      const sw = drawStatus(c, 6, 168, { align: 'left', short: true });
+      if (sw) region(2, 163, sw + 8, 16, () => this.save());
     },
   };
 
@@ -800,5 +840,5 @@
 
   MD.scenes = { boot, handle, update, render, onHide, toMidnight, toVictory, current: () => current };
   // Piezas para las escenas que viven en otros archivos (scenes-saves.js, scenes-account.js)
-  MD.sceneKit = { SC, go, region, menuKey, drawMenu, text, startLoop, continueGame };
+  MD.sceneKit = { SC, go, region, menuKey, drawMenu, text, startLoop, continueGame, STATUS_TEXT, drawStatus, saveNow };
 })();

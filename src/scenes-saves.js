@@ -4,10 +4,7 @@
 (() => {
   const { SC, go, region, menuKey, drawMenu, text, continueGame } = MD.sceneKit;
   const P = MD.PAL, g = MD.gfx, font = MD.font;
-  const STATUS = {
-    local: 'GUARDADO AQUÍ', syncing: 'SUBIENDO', cloud: 'EN LA NUBE',
-    offline: 'SIN CONEXIÓN', conflict: 'CONFLICTO', error: 'NO SE PUDO GUARDAR',
-  };
+  const STATUS = MD.sceneKit.STATUS_TEXT;
   const ACTIONS = ['JUGAR', 'RENOMBRAR', 'COPIAR', 'BORRAR'];
   const ROW = 28, TOP = 26;
 
@@ -181,8 +178,8 @@
         const mark = sel ? '>' : ' ';
         text(c, `${mark} ${i + 1} · ${rec ? rec.name : 'VACÍA'}`, 16, y, sel ? P.gold2 : rec ? P.bone : P.mauve);
         if (rec) {
-          const status = STATUS[MD.state.status(i + 1)] || '';
-          text(c, status, MD.W - 16, y, P.clean, { align: 'right' });
+          const st = MD.state.status(i + 1);
+          text(c, STATUS[st] || '', MD.W - 16, y, st === 'error' || st === 'conflict' ? P.wine4 : P.clean, { align: 'right' });
           text(c, detail(rec), 30, y + 10, P.ash);
         }
         // Tocar: la primera vez elige la ranura; la segunda, hace lo que toque (con la confirmación abierta, solo cuenta ella)

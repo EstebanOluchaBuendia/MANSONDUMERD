@@ -18,6 +18,7 @@
     storage = null;
     storageOk = false;
   }
+  const persistent = storage !== null;
   const saves = MD.makeSaves({
     storage: storage || MD.memoryStorage(),
     now: () => Date.now(),
@@ -69,14 +70,14 @@
     return true;
   }
 
-  function save() {
+  function write() {
     if (slot == null && !stale) saveSettings(); // sin partida abierta, las opciones se guardan igual
     if (stale || slot == null) return false;
     const r = saves.write(slot, MD.meta);
     if (r.ok) {
       saveSettings();
-      storageOk = true;
-      return true;
+      storageOk = persistent;
+      return persistent; // en memoria (almacenamiento bloqueado) no sobrevive a la recarga
     }
     if (r.reason === 'quota') {
       saveSettings(); // las opciones ocupan poco y son del dispositivo, no de la partida
@@ -87,6 +88,22 @@
       notice = STALE;
     }
     return false;
+  }
+
+  // Estado de una ranura: local | syncing | cloud | offline | conflict | error (sin nube, solo local o error)
+  function status(n = slot) {
+    if (n == null) return null;
+    return n === slot && (stale || !storageOk || !persistent) ? 'error' : 'local';
+  }
+
+  // true solo si la escritura se confirmó. Los guardados automáticos solo se anuncian al empezar a fallar.
+  let lastStatus = null;
+  function save() {
+    const ok = write();
+    const now = status();
+    if (now === 'error' && lastStatus !== 'error') MD.say('No se pudo guardar la partida');
+    lastStatus = now;
+    return ok;
   }
 
   // Nueva partida en la misma ranura: la anterior queda respaldada
@@ -139,7 +156,7 @@
     renameSlot,
     removeSlot,
     slots: () => saves.list(),
-    status: () => 'local',
+    status,
     active: () => slot,
     ghost: () => (slot == null ? null : saves.ghost(slot)),
     setGhost: g => !stale && slot != null && saves.setGhost(slot, g),

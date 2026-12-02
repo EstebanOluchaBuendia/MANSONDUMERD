@@ -30,7 +30,8 @@ function memoryStorage() {
   };
 }
 
-function createGame({ storage = memoryStorage(), files = {} } = {}) {
+// scenes: true carga también scenes.js (MD.scenes, MD.sceneKit) con dibujo y sonido de mentira
+function createGame({ storage = memoryStorage(), files = {}, scenes = false } = {}) {
   const input = { x: 0, y: 0, action: false };
   const ctx = {
     localStorage: storage,
@@ -64,8 +65,10 @@ function createGame({ storage = memoryStorage(), files = {} } = {}) {
   MD.input = {
     axis: () => ({ x: input.x, y: input.y }),
     held: name => (name === 'action' ? input.action : false),
+    clear: noop,
   };
   for (const file of ['src/meta.js', 'src/saves.js', 'src/state.js', 'src/creatures.js', 'src/play.js']) load(file);
+  if (scenes) load('src/scenes.js');
 
   return {
     MD,
