@@ -47,7 +47,7 @@ sim.step(dt)                                 sim.drainEvents() -> Event[]
 sim.setConnected(id, bool)                   sim.closeDialog()      // solo individual
 sim.finished() -> null|'midnight'|'victory'  sim.endRun() -> summary
 sim.state -> { run, players:Map, rooms, helpers, webs }
-run      = { mode, time, elapsed, duration, earned, cleaned, fever, won, maidRoom, floorOpen, … } // sin roomId
+run      = { mode, time, elapsed, duration, earned, cleaned, fever, won, floorOpen, … } // sin roomId
 jugador  = { id, name, color, x, y, fx, fy, roomId, inv, slow, flash, streak, lastClean, dash, dashCd, moving, scrubbing, transition, connected, ackSeq }
 ```
 

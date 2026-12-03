@@ -335,7 +335,7 @@
     if (s.newGears && !s.floorOpen) return A.gear;
     if (s.floorOpen && !meta.stairsFound.includes(0)) return A.floor;
     if (s.floorOpen1 && !meta.stairsFound.includes(1)) return A.floor1;
-    if (meta.maidFreed && !lv('doncella')) return A.maid;
+    if (meta.maidTools && !lv('utiles')) return A.tools;
     if (s.maxFloor >= 2) return A.attic;
     if (s.maxFloor >= 1) return A.blood;
     return s.loop === 1 ? A.first : A.generic;
@@ -504,12 +504,12 @@
   const FLOOR_NAMES = ['A LA PLANTA BAJA', 'AL PISO 2', 'AL ÁTICO'];
   const NEED_TEXT = {
     floor0: 'DEJAR IMPECABLE LA PLANTA BAJA',
-    maid: 'LIBERAR A ALGUIEN EN EL ÁTICO',
+    tools: 'ENCONTRAR ALGO EN EL ÁTICO',
     win: 'TERMINAR EL JUEGO',
   };
   const needMet = need => !need
     || (need === 'floor0' && MD.meta.floorsDone.includes(0))
-    || (need === 'maid' && MD.meta.maidFreed)
+    || (need === 'tools' && MD.meta.maidTools)
     || (need === 'win' && MD.meta.won);
   const reqText = req => Object.entries(req).map(([id, n]) => `${MD.UPGRADES.find(x => x.id === id).name.toUpperCase()} NV ${n}`).join(' + ');
   const reqMet = req => Object.entries(req || {}).every(([id, n]) => lv(id) >= n);
@@ -547,8 +547,11 @@
     return { ...info, coins: price, state: MD.meta.coins >= price ? 'ok' : 'poor', effect: `${u.fx(l)} → ${u.fx(l + 1)}` };
   }
 
+  // Solo el siguiente nodo que abre (el de nivel más cercano aún no alcanzado): dos nombres no caben en una línea
   function unlocks(u) {
-    return MD.UPGRADES.filter(x => x.req && x.req[u.id] && !x.info).map(x => `${x.name.toUpperCase()} (NV ${x.req[u.id]})`);
+    return MD.UPGRADES.filter(x => x.req && x.req[u.id] > lv(u.id) && !x.info)
+      .sort((a, b) => a.req[u.id] - b.req[u.id]).slice(0, 1)
+      .map(x => `${x.name.toUpperCase()} (NV ${x.req[u.id]})`);
   }
 
   function buy(info) {
@@ -574,7 +577,7 @@
     if (lv('fregona') < 3) return 'UNA BUENA FREGONA LO CAMBIA TODO.';
     if (meta.maxFloor >= 1 && !lv('escoba')) return 'ARRIBA HAY RATAS. UNA ESCOBA DE VERDAD, POR FAVOR.';
     if (meta.maxFloor >= 2 && !lv('farol')) return 'EN EL ÁTICO NO SE VE NADA. COMPRE UN FAROL.';
-    if (meta.maidFreed && !lv('doncella')) return 'LA DONCELLA TRABAJA BIEN... SI SE LE PAGA.';
+    if (meta.maidTools && !lv('utiles') && lv('robot') >= 5) return 'ESOS ÚTILES VIEJOS... SUS ROBOTS SABRÍAN USARLOS.';
     if (!lv('plano') && meta.floorsDone.includes(0)) return 'CON UN PLANO NO SE PERDERÍA TANTO.';
     if (meta.clockLevel >= MD.CLOCK.length - 1 && !meta.won) return 'LA TORRE YA ESPERA. LIMPIE TODO EL ÁTICO Y SUBA.';
     return 'GASTE. EL DINERO NO SIRVE DE NADA EN UN BUCLE.';
@@ -585,7 +588,17 @@
   // el resumen no compra sin querer) y, con el dedo, la primera pulsación en una fila solo la elige.
   const SHOP_GRACE = 0.4;
   SC.shop = {
-    enter(d) { this.tab = 0; this.sel = 0; this.scroll = 0; this.armed = -1; this.notice = d.notice || ''; this.bad = false; MD.audio.music('vals'); },
+    enter(d) {
+      this.tab = 0; this.sel = 0; this.scroll = 0; this.armed = -1; this.notice = d.notice || ''; this.bad = false;
+      MD.audio.music('vals');
+      // Spec 003: lo gastado en la doncella ya se devolvió al abrir la partida; aquí se avisa una vez
+      if (MD.meta.refund > 0) {
+        this.notice = `LA DONCELLA SE FUE. LE DEVUELVO ${MD.fmt(MD.meta.refund)} MONEDAS.`;
+        MD.say(this.notice);
+        MD.meta.refund = 0;
+        MD.state.save();
+      }
+    },
     save() {
       const ok = saveNow();
       this.notice = ok ? 'PARTIDA GUARDADA.' : 'NO SE PUDO GUARDAR.';

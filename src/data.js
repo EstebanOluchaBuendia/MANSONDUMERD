@@ -6,18 +6,23 @@
   const P = MD.PAL;
 
   // work = segundos de fregado con la fregona básica · value = monedas
-  // chem = le afectan los Productos químicos · robot = lo friegan robots y aspiradora
+  // chem = le afectan los Productos químicos · tier = dificultad (1–5): los robots friegan hasta la de su nivel
+  // y la Aspiradora rebaja la dificultad 1
   MD.STAINS = {
-    polvo:  { name: 'Polvo',       work: 0.5, value: 1,  robot: true,  color: P.bone },
-    barro:  { name: 'Barro',       work: 0.9, value: 2,  robot: true,  color: P.wood5 },
-    cera:   { name: 'Cera',        work: 1.4, value: 3,  color: P.gold3 },
-    hollin: { name: 'Hollín',      work: 1.6, value: 4,  color: P.ash },
-    tela:   { name: 'Telaraña',    work: 1.2, value: 5,  chem: true, color: P.paper },
-    sangre: { name: 'Sangre',      work: 2.2, value: 9,  chem: true, color: P.wine3 },
-    seca:   { name: 'Sangre seca', work: 3.5, value: 16, chem: true, color: P.wine2 },
-    restos: { name: 'Restos',      work: 2.8, value: 12, chem: true, color: P.ash },
+    polvo:  { name: 'Polvo',       work: 0.5, value: 1,  tier: 1, color: P.bone },
+    barro:  { name: 'Barro',       work: 0.9, value: 2,  tier: 1, color: P.wood5 },
+    cera:   { name: 'Cera',        work: 1.4, value: 3,  tier: 2, color: P.gold3 },
+    hollin: { name: 'Hollín',      work: 1.6, value: 4,  tier: 2, color: P.ash },
+    tela:   { name: 'Telaraña',    work: 1.2, value: 5,  tier: 3, chem: true, color: P.paper },
+    sangre: { name: 'Sangre',      work: 2.2, value: 9,  tier: 4, chem: true, color: P.wine3 },
+    seca:   { name: 'Sangre seca', work: 3.5, value: 16, tier: 5, chem: true, color: P.wine2 },
+    restos: { name: 'Restos',      work: 2.8, value: 12, tier: 4, chem: true, color: P.ash },
   };
   MD.FLOOR_MULT = [1, 3, 7.2];
+  // Dificultad máxima que friegan robots y minirrobots según el nivel del Robot (índice = nivel)
+  MD.ROBOT_TIERS = [0, 1, 1, 2, 3, 4, 4];
+  // Nombre corto de la mancha más difícil de cada dificultad (HASTA CERA = cera, hollín y lo anterior)
+  MD.TIER_NAMES = ['', 'POLVO', 'CERA', 'TELAS', 'SANGRE', 'SANGRE SECA'];
   MD.STREAK_WINDOW = 1.5;  // segundos máximos entre manchas para mantener la racha
   MD.FEVER_WINDOW = 20;    // dos salas impecables en menos de esto activan la fiebre
 
@@ -49,13 +54,15 @@
 
   const dec = n => n.toFixed(2).replace('.', ',');
   const pick = (list, l) => list[Math.min(l, list.length - 1)];
+  // Ritmo corto para la tienda: un decimal, o entero desde 10 ("6,3", "11")
+  const rate = n => (n >= 10 ? String(Math.round(n)) : n.toFixed(1).replace('.', ','));
 
   /*
    * ÁRBOL DE MEJORAS (MEJORAS_Y_AMPLIACIONES.md §7)
    * coste(nivel) = base × growth^nivel · currency 'gears' = se paga con engranajes
    * req   = { mejora: nivel } necesarios (las ramas del árbol)
    * gate  = piso al que hay que haber llegado (0 = planta baja, 1 = piso 2, 2 = ático)
-   * need  = condición especial: 'floor0' (planta baja completa alguna vez), 'maid' (doncella liberada), 'win' (tras el final)
+   * need  = condición especial: 'floor0' (planta baja completa alguna vez), 'tools' (Útiles de la doncella encontrados), 'win' (tras el final)
    * live  = fase en la que su mecánica funciona en el juego (las de F3/F4 ya tienen sus números)
    */
   MD.UPGRADES = [
@@ -108,18 +115,18 @@
       desc: 'Amplía lo que ves en el ático a oscuras.' },
 
     // ---- Ayudantes ----
-    { id: 'robot', tab: 'ayudantes', name: 'Robot fregador', max: 6, base: 150, growth: 3, live: 'F1',
-      fx: l => (l ? `ROBOT ${dec(0.6 * Math.pow(1.8, l - 1))}/S` : 'SIN ROBOT'),
-      desc: 'Te sigue de sala en sala y friega polvo y barro por su cuenta.' },
+    { id: 'robot', tab: 'ayudantes', name: 'Robot fregador', max: 6, base: 150, growth: 2.3, live: 'F1',
+      fx: l => (l ? `${rate(1.2 * Math.pow(1.8, l - 1))}/S HASTA ${MD.TIER_NAMES[MD.ROBOT_TIERS[l]]}` : 'SIN ROBOT'),
+      desc: 'Te sigue y friega solo. Nv 3: también cera y hollín. Nv 4: telarañas. Nv 5: sangre y restos.' },
     { id: 'ejercito', tab: 'ayudantes', name: 'Ejército de robots', max: 3, base: 15000, growth: 4, req: { robot: 4 }, live: 'F2',
       fx: l => (l ? `${pick([0, 2, 4, 8], l)} MINIRROBOTS` : 'SIN EJÉRCITO'),
       desc: 'Cada sala impecable suma un minirrobot que te sigue el resto del bucle.' },
     { id: 'gato', tab: 'ayudantes', name: 'Gato Bigotes', max: 3, base: 2500, growth: 3, gate: 1, live: 'F3',
       fx: l => (!l ? 'SIN GATO' : l === 1 ? 'GATO CAZADOR' : `GATO RÁPIDO x${dec((55 + 25 * l) / 80)}`),
       desc: 'Bigotes persigue y caza las ratas de la sala (dejan sangre igual). Cada nivel corre más.' },
-    { id: 'doncella', tab: 'ayudantes', name: 'Doncella fantasma', max: 3, base: 250000, growth: 3.5, gate: 2, need: 'maid', live: 'F2',
-      fx: l => (l ? `DONCELLA ${4 * Math.pow(2, l - 1)}/S` : 'SIN DONCELLA'),
-      desc: 'Limpia en paralelo la sala abierta más sucia mientras tú trabajas en otra.' },
+    { id: 'utiles', tab: 'ayudantes', name: 'Útiles de la doncella', max: 1, base: 250000, growth: 1, gate: 2, need: 'tools', req: { robot: 5 }, live: 'F2',
+      fx: l => (l ? 'ROBOTS: SANGRE SECA, x1,5' : 'SIN ÚTILES'),
+      desc: 'Cubo de latón y plumero de cien años: tus robots friegan también sangre seca, y un 50 % más rápido.' },
 
     // ---- Armas (piso 2 en adelante) ----
     { id: 'escoba', tab: 'armas', name: 'Escoba de combate', max: 10, base: 300, growth: 2.2, gate: 1, live: 'F3',
@@ -166,23 +173,25 @@
    * lv(id) -> nivel de la mejora.
    */
   MD.effects = lv => {
-    const robotRate = lv('robot') ? 0.6 * Math.pow(1.8, lv('robot') - 1) : 0;
+    // Útiles de la doncella: robots y minirrobots friegan sangre seca y van ×1,5
+    const robotRate = lv('robot') ? 1.2 * Math.pow(1.8, lv('robot') - 1) * (lv('utiles') ? 1.5 : 1) : 0;
     const chemMult = Math.pow(0.75, lv('productos'));
+    const robotTier = lv('utiles') ? 5 : MD.ROBOT_TIERS[Math.min(lv('robot'), MD.ROBOT_TIERS.length - 1)];
     return {
       power: Math.pow(1.22, lv('fregona')) * Math.pow(1.6, lv('vapor')),
       targets: 1 + lv('cabezal'),
       radius: 10 + 4 * lv('cabezal'),
       speed: 1 + 0.10 * lv('zapatillas'),
-      workMult: type => (MD.STAINS[type].robot && lv('aspiradora') ? 0.4 : 1) * (MD.STAINS[type].chem ? chemMult : 1),
+      workMult: type => (MD.STAINS[type].tier === 1 && lv('aspiradora') ? 0.4 : 1) * (MD.STAINS[type].chem ? chemMult : 1),
       vacuum: lv('aspiradora') > 0,
       aura: lv('vapor') ? 14 : 0,         // radio del aura de vapor (px)
       trail: lv('pulidora') ? 24 : 0,     // radio de la estela de la pulidora (px)
       dashCooldown: pick([0, 2, 1.5, 1], lv('patines')),
       dashDistance: 48,
       robotRate,
+      robotCan: type => MD.STAINS[type].tier <= robotTier,
       miniMax: pick([0, 2, 4, 8], lv('ejercito')),
       miniRate: Math.max(0.3, robotRate * 0.5),
-      maidRate: lv('doncella') ? 4 * Math.pow(2, lv('doncella') - 1) : 0,
       catSpeed: lv('gato') ? 55 + 25 * lv('gato') : 0, // px/s del gato persiguiendo ratas
       dps: (1 + lv('escoba')) * 2 * (1 + 0.5 * lv('spray')),
       cleanKill: lv('spray') > 0,          // las arañas mueren sin sangre
@@ -589,7 +598,7 @@
       stains: { polvo: 22, seca: 8, tela: 8 },
       creatures: { ratazo: 3, tejedora: 1 },
       doors: { 1: 'desvan' },
-      freesMaid: true,
+      hasTools: true,
       map: [
         '##################',
         '#===w========w===#',
@@ -793,9 +802,9 @@
   MD.STAIRS_HINT = ['ALGO SE HA MOVIDO EN LA PLANTA BAJA...', 'EL ESPEJO DEL DORMITORIO HA EMPEZADO A BRILLAR...'];
   MD.STAIRS_OPEN = ['LA ESCALERA DE LA BIBLIOTECA SE HA ABIERTO', 'EL ESPEJO DEL DORMITORIO SE HA ABIERTO'];
 
-  MD.MAID_TEXT = {
-    title: 'La doncella',
-    text: 'Entre las camas, una figura pálida dobla sábanas que no existen. «Gracias. Hacía cien años que nadie limpiaba mi cuarto.» Se desvanece. Anselmo sabrá cómo pedirle ayuda.',
+  MD.TOOLS_TEXT = {
+    title: 'Los útiles de la doncella',
+    text: 'Bajo una de las camas hay un cubo de latón y un plumero. Cien años sin usarse y ni una mota de polvo. Anselmo sabrá darles uso.',
   };
   MD.TOWER_TEXT = {
     clock: 'LA TORRE SOLO SE ABRE CON EL RELOJ A LAS 23:55',
@@ -826,6 +835,6 @@
     floor1: ['El espejo de la señora... Nunca me gustó ese espejo.'],
     blood: ['Las ratas. Siempre las ratas. Pague lo que haga falta por una buena escoba.', 'La sangre se paga mejor, pero cuesta más fregarla. Usted verá.'],
     attic: ['El ático. Lleve luz: ahí arriba nadie ha encendido una vela en cien años.'],
-    maid: ['¿La ha visto? ¿A la doncella? Por un buen precio, quizá le eche una mano.'],
+    tools: ['¿Los útiles de la doncella? Mis robots sabrían qué hacer con ellos... por un precio.'],
   };
 })();

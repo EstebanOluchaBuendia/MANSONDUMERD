@@ -3,7 +3,8 @@
 | Spec | Qué añade | Depende de | Estado |
 |---|---|---|---|
 | [001-guardado](001-guardado/spec.md) | Ranuras, cuentas y partidas en la nube | — | Aprobada; plan por revisar |
-| [002-online](002-online/spec.md) | Cooperativo online de 2–4 jugadores | 001 | Aprobada; plan por revisar |
+| [002-online](002-online/spec.md) | Cooperativo online de 2–4 jugadores | 001, 003 | Aprobada; plan por revisar |
+| [003-robots](003-robots/spec.md) | Robots que limpian todo; la doncella sale y deja sus Útiles | 001 | Aprobada (2026-12-03) e implementada en `feature/003-robots`; falta que Esteban la juegue y la fusione. Va antes que 002 |
 
 Flujo: `spec.md` (qué y por qué) → `plan.md` (cómo) → `tasks.md` (pasos). **No se programa nada hasta aprobar la spec, el plan y las tareas.**
 
