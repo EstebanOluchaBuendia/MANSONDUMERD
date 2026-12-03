@@ -67,3 +67,48 @@ for (const level of [1, 3]) test(`en el juego, el robot nv ${level} solo friega 
   for (const t of seen) assert.ok(MD.STAINS[t].tier <= MD.ROBOT_TIERS[level], t);
   if (level === 3) assert.ok(seen.has('cera') || seen.has('hollin'), 'nv 3 debería fregar cera u hollín');
 });
+
+// ---- R02 · Útiles de la doncella ----
+test('los Útiles: sangre seca y ritmo ×1,5', () => {
+  const { MD } = createGame();
+  const without = effects(MD, { robot: 5 });
+  const withTools = effects(MD, { robot: 5, utiles: 1 });
+  assert.equal(without.robotCan('seca'), false);
+  assert.equal(withTools.robotCan('seca'), true);
+  assert.ok(Math.abs(withTools.robotRate - without.robotRate * 1.5) < 1e-9);
+  assert.equal(withTools.miniRate, Math.max(0.3, withTools.robotRate * 0.5));
+});
+
+test('la doncella ya no existe; los Útiles ocupan su sitio', () => {
+  const { MD } = createGame();
+  assert.equal('maidRate' in MD.effects(() => 0), false);
+  assert.equal(MD.UPGRADES.some(u => u.id === 'doncella'), false);
+  const tools = MD.UPGRADES.find(u => u.id === 'utiles');
+  assert.equal(tools.tab, 'ayudantes');
+  assert.equal(tools.need, 'tools');
+  assert.equal(JSON.stringify(tools.req), JSON.stringify({ robot: 5 }));
+  assert.equal(MD.ROOMS.filter(r => r.hasTools).length, 1);
+  assert.equal(MD.ROOMS.some(r => 'freesMaid' in r), false);
+});
+
+test('maidFreed de una partida vieja pasa a maidTools', () => {
+  const { MD } = createGame();
+  const m = MD.sanitizeMeta({ maidFreed: true });
+  assert.equal(m.maidTools, true);
+  assert.equal('maidFreed' in m, false);
+  assert.equal(MD.sanitizeMeta({}).maidTools, false);
+  assert.equal(MD.sanitizeMeta({ maidTools: true, maidFreed: false }).maidTools, true);
+});
+
+test('limpiar el Cuarto de las doncellas deja los Útiles', () => {
+  const game = createGame();
+  const { MD } = game;
+  MD.meta.clockLevel = 11;
+  MD.play.newRun('normal');
+  const dbg = MD.play.debug();
+  const room = MD.ROOMS.find(r => r.hasTools);
+  dbg.clearRoom(room.id);
+  game.tick(120);
+  assert.equal(MD.meta.maidTools, true);
+  assert.equal(MD.play.debug().dialog && MD.play.debug().dialog.title, MD.TOOLS_TEXT.title);
+});

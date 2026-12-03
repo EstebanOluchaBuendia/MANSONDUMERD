@@ -72,7 +72,7 @@ for (const f of [0, 1, 2]) {
 // ---- Árbol de mejoras ----
 const ids = new Set();
 const tabs = new Set(MD.TABS.map(t => t.id));
-const NEEDS = new Set(['floor0', 'maid', 'win']);
+const NEEDS = new Set(['floor0', 'tools', 'win']);
 for (const u of MD.UPGRADES) {
   if (ids.has(u.id)) err(`mejora repetida: ${u.id}`);
   ids.add(u.id);
@@ -189,7 +189,7 @@ for (const key of Object.keys(MD.effects(() => 0))) {
 {
   const texts = [];
   const collect = v => { if (typeof v === 'string') texts.push(v); else if (Array.isArray(v)) v.forEach(collect); else if (v && typeof v === 'object') Object.values(v).forEach(collect); };
-  collect([MD.NOTES, MD.INTRO, MD.FLOOR_NAMES, MD.ENDING, MD.ENDING_TRUE, MD.ENDING_NORMAL, MD.ANSELMO, MD.STAIRS_TEXT, MD.STAIRS_HINT, MD.STAIRS_OPEN, MD.MAID_TEXT, MD.TOWER_TEXT]);
+  collect([MD.NOTES, MD.INTRO, MD.FLOOR_NAMES, MD.ENDING, MD.ENDING_TRUE, MD.ENDING_NORMAL, MD.ANSELMO, MD.STAIRS_TEXT, MD.STAIRS_HINT, MD.STAIRS_OPEN, MD.TOOLS_TEXT, MD.TOWER_TEXT]);
   for (const r of MD.ROOMS) texts.push(r.name);
   for (const u of [...MD.UPGRADES, MD.CLOCK_ITEM]) { texts.push(u.name, u.desc); if (u.fx) for (let l = 0; l <= (u.max || 0); l++) texts.push(u.fx(l)); }
   for (const [, s] of SRC) for (const m of s.matchAll(/(?:text|font\.draw)\(c, '([^']*)'/g)) texts.push(m[1]);

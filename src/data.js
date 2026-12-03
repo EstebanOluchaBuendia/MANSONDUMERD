@@ -62,7 +62,7 @@
    * coste(nivel) = base × growth^nivel · currency 'gears' = se paga con engranajes
    * req   = { mejora: nivel } necesarios (las ramas del árbol)
    * gate  = piso al que hay que haber llegado (0 = planta baja, 1 = piso 2, 2 = ático)
-   * need  = condición especial: 'floor0' (planta baja completa alguna vez), 'maid' (doncella liberada), 'win' (tras el final)
+   * need  = condición especial: 'floor0' (planta baja completa alguna vez), 'tools' (Útiles de la doncella encontrados), 'win' (tras el final)
    * live  = fase en la que su mecánica funciona en el juego (las de F3/F4 ya tienen sus números)
    */
   MD.UPGRADES = [
@@ -124,9 +124,9 @@
     { id: 'gato', tab: 'ayudantes', name: 'Gato Bigotes', max: 3, base: 2500, growth: 3, gate: 1, live: 'F3',
       fx: l => (!l ? 'SIN GATO' : l === 1 ? 'GATO CAZADOR' : `GATO RÁPIDO x${dec((55 + 25 * l) / 80)}`),
       desc: 'Bigotes persigue y caza las ratas de la sala (dejan sangre igual). Cada nivel corre más.' },
-    { id: 'doncella', tab: 'ayudantes', name: 'Doncella fantasma', max: 3, base: 250000, growth: 3.5, gate: 2, need: 'maid', live: 'F2',
-      fx: l => (l ? `DONCELLA ${4 * Math.pow(2, l - 1)}/S` : 'SIN DONCELLA'),
-      desc: 'Limpia en paralelo la sala abierta más sucia mientras tú trabajas en otra.' },
+    { id: 'utiles', tab: 'ayudantes', name: 'Útiles de la doncella', max: 1, base: 250000, growth: 1, gate: 2, need: 'tools', req: { robot: 5 }, live: 'F2',
+      fx: l => (l ? 'ROBOTS: SANGRE SECA, x1,5' : 'SIN ÚTILES'),
+      desc: 'Cubo de latón y plumero de cien años: tus robots friegan también sangre seca, y un 50 % más rápido.' },
 
     // ---- Armas (piso 2 en adelante) ----
     { id: 'escoba', tab: 'armas', name: 'Escoba de combate', max: 10, base: 300, growth: 2.2, gate: 1, live: 'F3',
@@ -173,9 +173,10 @@
    * lv(id) -> nivel de la mejora.
    */
   MD.effects = lv => {
-    const robotRate = lv('robot') ? 0.6 * Math.pow(1.8, lv('robot') - 1) : 0;
+    // Útiles de la doncella: robots y minirrobots friegan sangre seca y van ×1,5
+    const robotRate = lv('robot') ? 0.6 * Math.pow(1.8, lv('robot') - 1) * (lv('utiles') ? 1.5 : 1) : 0;
     const chemMult = Math.pow(0.75, lv('productos'));
-    const robotTier = MD.ROBOT_TIERS[Math.min(lv('robot'), MD.ROBOT_TIERS.length - 1)];
+    const robotTier = lv('utiles') ? 5 : MD.ROBOT_TIERS[Math.min(lv('robot'), MD.ROBOT_TIERS.length - 1)];
     return {
       power: Math.pow(1.22, lv('fregona')) * Math.pow(1.6, lv('vapor')),
       targets: 1 + lv('cabezal'),
@@ -191,7 +192,6 @@
       robotCan: type => MD.STAINS[type].tier <= robotTier,
       miniMax: pick([0, 2, 4, 8], lv('ejercito')),
       miniRate: Math.max(0.3, robotRate * 0.5),
-      maidRate: lv('doncella') ? 4 * Math.pow(2, lv('doncella') - 1) : 0,
       catSpeed: lv('gato') ? 55 + 25 * lv('gato') : 0, // px/s del gato persiguiendo ratas
       dps: (1 + lv('escoba')) * 2 * (1 + 0.5 * lv('spray')),
       cleanKill: lv('spray') > 0,          // las arañas mueren sin sangre
@@ -598,7 +598,7 @@
       stains: { polvo: 22, seca: 8, tela: 8 },
       creatures: { ratazo: 3, tejedora: 1 },
       doors: { 1: 'desvan' },
-      freesMaid: true,
+      hasTools: true,
       map: [
         '##################',
         '#===w========w===#',
@@ -802,9 +802,9 @@
   MD.STAIRS_HINT = ['ALGO SE HA MOVIDO EN LA PLANTA BAJA...', 'EL ESPEJO DEL DORMITORIO HA EMPEZADO A BRILLAR...'];
   MD.STAIRS_OPEN = ['LA ESCALERA DE LA BIBLIOTECA SE HA ABIERTO', 'EL ESPEJO DEL DORMITORIO SE HA ABIERTO'];
 
-  MD.MAID_TEXT = {
-    title: 'La doncella',
-    text: 'Entre las camas, una figura pálida dobla sábanas que no existen. «Gracias. Hacía cien años que nadie limpiaba mi cuarto.» Se desvanece. Anselmo sabrá cómo pedirle ayuda.',
+  MD.TOOLS_TEXT = {
+    title: 'Los útiles de la doncella',
+    text: 'Bajo una de las camas hay un cubo de latón y un plumero. Cien años sin usarse y ni una mota de polvo. Anselmo sabrá darles uso.',
   };
   MD.TOWER_TEXT = {
     clock: 'LA TORRE SOLO SE ABRE CON EL RELOJ A LAS 23:55',
@@ -835,6 +835,6 @@
     floor1: ['El espejo de la señora... Nunca me gustó ese espejo.'],
     blood: ['Las ratas. Siempre las ratas. Pague lo que haga falta por una buena escoba.', 'La sangre se paga mejor, pero cuesta más fregarla. Usted verá.'],
     attic: ['El ático. Lleve luz: ahí arriba nadie ha encendido una vela en cien años.'],
-    maid: ['¿La ha visto? ¿A la doncella? Por un buen precio, quizá le eche una mano.'],
+    tools: ['¿Los útiles de la doncella? Mis robots sabrían qué hacer con ellos... por un precio.'],
   };
 })();

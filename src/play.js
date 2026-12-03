@@ -106,7 +106,7 @@
       mode, loop: meta.stats.loops, duration, time: duration, elapsed: 0, roomId: 'vestibulo',
       rooms: {}, earned: 0, counts: {}, cleaned: 0, roomsCleared: 0, newGears: 0, records: [], kills: 0, bitten: 0,
       streak: 0, bestStreak: 0, lastClean: -9, floorOpen: {}, visited: new Set(['vestibulo']), firstClean: false,
-      completions: [], fever: 0, feverCount: 0, dashCd: 0, sealEarned: 0, maidRoom: null,
+      completions: [], fever: 0, feverCount: 0, dashCd: 0, sealEarned: 0,
       hitstop: 0, slowmo: 0, bossDead: false, won: false, splits: [], ghostLog: [], autoNote: null,
     };
     for (const r of ROOMS) run.rooms[r.id] = makeRoomState(r);
@@ -148,7 +148,7 @@
   // ---- Colisión por tiles ----
   // La torre abre a las 23:55 con el ático limpio. En contrarreloj, con la mansión entera limpia
   // (así la Campanilla y el montaplatos ahorran pasos, pero no permiten saltarse salas).
-  // Se calcula una vez por fotograma: lo consultan cada puerta dibujada y la doncella.
+  // Se calcula una vez por fotograma: lo consultan cada puerta dibujada.
   function towerUnlocked() {
     if (towerMemo && towerMemo.t === animT && towerMemo.run === run) return towerMemo.v;
     const trial = run.mode === 'trial';
@@ -219,7 +219,7 @@
   }
 
   // ---- Limpieza y pago ----
-  // source: 'player' (cuenta para la racha), 'helper' (robots, vapor...), 'maid' (otra sala)
+  // source: 'player' (cuenta para la racha), 'helper' (robots, vapor...)
   function work(stain, amount, source, roomId = run.roomId) {
     if (stain.remaining <= 0) return;
     stain.remaining = Math.max(0, stain.remaining - amount);
@@ -287,7 +287,7 @@
     const meta = MD.meta;
     run.roomsCleared++;
     const here = rm.id === run.roomId;
-    banner = here ? { text: '¡IMPECABLE!', t: 1.6 } : { text: `LA DONCELLA HA LIMPIADO: ${rm.name.toUpperCase()}`, t: 2.2, small: true };
+    if (here) banner = { text: '¡IMPECABLE!', t: 1.6 };
     if (here && shakeOn()) shake = 0.25;
     MD.audio.sfx('complete');
     MD.say(`${rm.name} impecable. Puertas abiertas.`);
@@ -326,10 +326,9 @@
         message = { text: 'BAJO LA MUGRE HABÍA UNA PIEZA DEL RELOJ: +1 ENGRANAJE', t: 3.5 };
       } });
     }
-    if (rm.freesMaid && !meta.maidFreed) {
-      meta.maidFreed = true;
-      rs.decor.push({ kind: 'maid', x: rm.w * T / 2, y: 6 * T, t: 6 });
-      timers.push({ t: 1, fn: () => { dialog = { title: MD.MAID_TEXT.title, text: MD.MAID_TEXT.text }; } });
+    if (rm.hasTools && !meta.maidTools) {
+      meta.maidTools = true;
+      timers.push({ t: 1, fn: () => { dialog = { title: MD.TOOLS_TEXT.title, text: MD.TOOLS_TEXT.text }; } });
     }
   }
 
@@ -597,30 +596,6 @@
     }
   }
 
-  // Doncella fantasma: limpia en paralelo la sala abierta más sucia del piso
-  function updateMaid(dt) {
-    if (!fx.maidRate) return;
-    const floor = room().floor;
-    let best = null, most = 0;
-    for (const rm of ROOMS) {
-      if (rm.floor !== floor || rm.id === run.roomId) continue;
-      const rs = rstate(rm.id);
-      const open = Object.values(rm.doors).some(d => doorOpen(rm, d));
-      const left = rs.stains.length - rs.cleaned;
-      if (!rs.complete && open && left > most) { best = rm; most = left; }
-    }
-    run.maidRoom = best && best.id;
-    if (!best) return;
-    let budget = fx.maidRate * dt;
-    for (const s of rstate(best.id).stains) {
-      if (budget <= 0) break;
-      if (s.remaining <= 0) continue;
-      const used = Math.min(budget, s.remaining);
-      work(s, used, 'maid', best.id);
-      budget -= used;
-    }
-  }
-
   // ---- Cambio de sala ----
   function startTransition(door) {
     transition = { t: 0, phase: 'out', to: door.to, arrival: BY_ID[door.to].doors[door.id].arrival };
@@ -744,7 +719,6 @@
       updateWebs(dt);
     }
     updateHelpers(dt);
-    updateMaid(dt);
     recordGhost(dt);
 
     if (run.streak > 1 && run.elapsed - run.lastClean > MD.STREAK_WINDOW) {
@@ -958,7 +932,6 @@
       else sprites.push({ y: h.y, draw: () => (h.kind === 'robot' ? g.drawRobot : g.drawMini)(c, h.x + ox, h.y + oy, t, h.working) });
     }
     for (const cr of rs.creatures) if (cr.alive) sprites.push({ y: cr.y, draw: () => g.drawCreature(c, cr, ox, oy, t) });
-    for (const d of rs.decor) if (d.kind === 'maid' && d.t > 0) sprites.push({ y: d.y, draw: () => g.drawMaid(c, d.x + ox, d.y + oy, t) });
     sprites.sort((a, b) => a.y - b.y).forEach(s => s.draw());
     for (const w of webs) g.drawWeb(c, w.x + ox, w.y + oy, t);
 
@@ -1004,7 +977,6 @@
       font.draw(c, `FIEBRE ${Math.ceil(run.fever)}`, 6, infoY, Math.floor(t * 8) % 2 ? P.wine4 : P.gold2, { shadow: P.ink });
       infoY += 12;
     }
-    if (run.maidRoom) font.draw(c, `DONCELLA: ${BY_ID[run.maidRoom].name}`, 6, infoY, P.blue3, { shadow: P.ink });
 
     if (banner) {
       const big = !banner.small;
@@ -1045,7 +1017,7 @@
     if (dialog) renderDialog(c);
   }
 
-  // Plano del piso actual: % de cada sala, sala actual, escaleras conocidas y dónde está la doncella
+  // Plano del piso actual: % de cada sala, sala actual y escaleras conocidas
   function drawPlan(c, x, y, compact) {
     const s = 4, w = 41 * s, h = 23 * s;
     g.dither(c, x - 3, y - 3, w + 6, h + 6, 0.85, P.ink);
@@ -1072,7 +1044,6 @@
       if (r.stairsUp && MD.meta.stairsFound.includes(floor)) font.draw(c, '↑', x + px + pw - 6, y + py + 4, run.floorOpen[floor] ? P.gold2 : P.mauve);
       if (r.stairsDown) font.draw(c, '↓', x + px + 1, y + py + 4, P.mauve);
       if (alive(r.id) && pw >= 16) g.R(c, x + px + pw - 4, y + py + ph - 7, 2, 2, P.wine3);
-      if (run.maidRoom === r.id) g.R(c, x + px + 2, y + py + 2, 3, 3, P.blue3);
     }
     font.draw(c, MD.FLOOR_NAMES[floor], x + 2, y + h - 8, P.mauve);
   }

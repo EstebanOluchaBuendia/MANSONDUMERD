@@ -18,7 +18,7 @@
       stairsFound: [],         // escaleras descubiertas (por piso)
       lore: [],                // notas leídas
       maxFloor: 0,             // piso más alto pisado (desbloquea ramas del árbol)
-      maidFreed: false,        // doncella liberada en el ático (F4)
+      maidTools: false,        // Útiles de la doncella encontrados en el ático (spec 003)
       won: false,              // final alcanzado: desbloquea las reliquias
       // playTime en segundos; history: un registro por bucle para las pruebas con jugadores (§8.4)
       stats: { loops: 0, earned: 0, cleaned: 0, kills: 0, roomRecords: {}, playTime: 0, firstClearAt: {}, history: [] },
@@ -65,7 +65,7 @@
       stairsFound: list(saved.stairsFound, floor),
       lore: list(saved.lore, id => noteIds.has(id)),
       maxFloor: int(saved.maxFloor, 0, 2, 0),
-      maidFreed: bool(saved.maidFreed, false),
+      maidTools: bool(saved.maidTools, bool(saved.maidFreed, false)), // maidFreed: nombre anterior a la spec 003
       won: bool(saved.won, false),
       stats: {
         ...base.stats, ...s,

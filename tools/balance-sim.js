@@ -28,15 +28,15 @@ const BASE_SPEED = 62;            // px/s, igual que play.js
 const PLANNED = [];
 
 // Se recalcula en cada simulate() para que los experimentos puedan modificar MD en memoria.
-let ROOMS, FLOOR_END, MAID_ROOM, BUYABLE;
+let ROOMS, FLOOR_END, TOOLS_ROOM, BUYABLE;
 function setup() {
   const implementedFloors = new Set(MD.ROOMS.map(r => r.floor));
   ROOMS = [
-    ...MD.ROOMS.map(r => ({ id: r.id, name: r.name, floor: r.floor, stains: r.stains, creatures: r.creatures || {}, freesMaid: !!r.freesMaid, towerLock: !!r.towerLock })),
+    ...MD.ROOMS.map(r => ({ id: r.id, name: r.name, floor: r.floor, stains: r.stains, creatures: r.creatures || {}, hasTools: !!r.hasTools, towerLock: !!r.towerLock })),
     ...PLANNED.filter(p => !implementedFloors.has(p.floor)),
   ];
   FLOOR_END = [0, 1, 2].map(f => ROOMS.map(r => r.floor).lastIndexOf(f));
-  MAID_ROOM = ROOMS.findIndex(r => r.freesMaid);
+  TOOLS_ROOM = ROOMS.findIndex(r => r.hasTools);
   BUYABLE = MD.UPGRADES.filter(u => !u.info && u.currency !== 'gears');
 }
 
@@ -59,7 +59,7 @@ function roomCost(room, lv, E, ctx) {
   }
   const eff = Math.min(E.targets, 1 + 0.9 * lv('cabezal'));
   const helpers = E.robotRate + (E.miniMax ? E.miniRate * Math.min(E.miniMax, ctx.clearedThisRun) : 0)
-    + E.maidRate * 0.5 + (E.aura ? E.power * 0.3 : 0) + (E.trail ? E.power * 0.5 : 0);
+    + (E.aura ? E.power * 0.3 : 0) + (E.trail ? E.power * 0.5 : 0);
   const dash = E.dashCooldown ? 1 + (0.5 * E.dashDistance) / (E.dashCooldown * BASE_SPEED * E.speed) : 1;
   const clean = work / (E.power * eff + helpers);
   const move = (count * 0.32 * (lv('brujula') ? 0.8 : 1)) / (E.speed * dash * Math.sqrt(eff));
@@ -117,7 +117,7 @@ function simulate() {
       const available = u => {
         if (lv(u.id) >= u.max || (u.gate || 0) > maxFloor) return false;
         if (u.need === 'floor0' && !floorsDone.has(0)) return false;
-        if (u.need === 'maid' && !firstClear.has(MAID_ROOM)) return false;
+        if (u.need === 'tools' && !firstClear.has(TOOLS_ROOM)) return false;
         if (u.need === 'win') return false;
         return Object.entries(u.req || {}).every(([id, n]) => lv(id) >= n);
       };

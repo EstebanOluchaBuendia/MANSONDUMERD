@@ -1050,19 +1050,6 @@
     c.drawImage(CAT[fx < 0 ? 'L' : 'R'][moving ? Math.floor(t * 12) % 2 : 0], x - 7, y - 8);
   }
 
-  // Doncella fantasma: siempre a medias (parpadea un fotograma de cada dos, como en las consolas)
-  function drawMaid(c, x, y, t) {
-    if (Math.floor(t * 30) % 2) return;
-    x = Math.round(x);
-    y = Math.round(y + Math.sin(t * 3) * 2);
-    R(c, x - 4, y - 22, 8, 7, P.paper);
-    R(c, x - 3, y - 19, 2, 1, P.blue1);
-    R(c, x + 1, y - 19, 2, 1, P.blue1);
-    R(c, x - 5, y - 24, 10, 3, P.bone);
-    for (let k = 0; k < 15; k++) R(c, x - 6 + (k % 2), y - 15 + k, 12 - (k % 2) * 2, 1, k % 3 ? P.blue3 : P.paper);
-    R(c, x - 3, y - 13, 6, 6, P.paper);
-  }
-
   function drawTrap(c, x, y, sprung) {
     x = Math.round(x);
     y = Math.round(y);
@@ -1119,7 +1106,7 @@
   MD.gfx = {
     canvas, ctx, R, line, dither, box,
     drawHero, drawRobot, drawMini, drawNote, drawMosaic, drawArrow, drawAnselmo, drawDoor, drawGrandClock, drawShelfSecret,
-    drawStairsDown, drawMirror, drawLift, drawCreature, drawCat, drawMaid, drawTrap, drawWeb, drawGhost, drawHeroFlash, darkness,
+    drawStairsDown, drawMirror, drawLift, drawCreature, drawCat, drawTrap, drawWeb, drawGhost, drawHeroFlash, darkness,
     tallSprite, roomBg, stainLayer, markStains, resetStains, stainSprite, clearStainCache, titleBg,
     coinIcon, gearIcon,
   };
