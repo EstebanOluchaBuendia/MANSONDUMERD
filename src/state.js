@@ -27,6 +27,11 @@
     sanitize: MD.sanitizeMeta,
   });
 
+  // Cola de subida a la nube (sync.js). Sin nube (config vacío, file://, pruebas) no hace nada.
+  const sync = MD.makeSync && MD.cloud
+    ? MD.makeSync({ saves, cloud: MD.cloud, notify: m => { notice = m; } })
+    : null;
+
   const storedSettings = () => MD.sanitizeMeta({ settings: saves.settings() || undefined }).settings;
 
   function openSlot(n) {
@@ -90,19 +95,32 @@
     return false;
   }
 
-  // Estado de una ranura: local | syncing | cloud | offline | conflict | error (sin nube, solo local o error)
+  // Estado de una ranura: local | syncing | cloud | offline | conflict | error
   function status(n = slot) {
     if (n == null) return null;
-    return n === slot && (stale || !storageOk || !persistent) ? 'error' : 'local';
+    if (n === slot && (stale || !storageOk || !persistent)) return 'error';
+    return sync ? sync.status(n) : 'local';
   }
+
+  // A la nube se sube al acabar el bucle, en la tienda (las compras seguidas se agrupan), al guardar a mano
+  // y al volver la conexión; nunca en el guardado de cada 2 s durante el bucle ni en el contrarreloj.
+  const inLoop = () => MD.meta.inRun || Boolean(MD.scenes && MD.scenes.current && MD.scenes.current() === 'play');
 
   // true solo si la escritura se confirmó. Los guardados automáticos solo se anuncian al empezar a fallar.
   let lastStatus = null;
   function save() {
     const ok = write();
+    if (ok && sync && !inLoop()) sync.enqueue(slot);
     const now = status();
     if (now === 'error' && lastStatus !== 'error') MD.say('No se pudo guardar la partida');
     lastStatus = now;
+    return ok;
+  }
+
+  // Guardar a mano: siempre se encola (también desde la pausa, a mitad de bucle)
+  function saveNow() {
+    const ok = save();
+    if (ok && sync) sync.enqueue(slot);
     return ok;
   }
 
@@ -139,10 +157,12 @@
     localStorage.setItem('mansondumerd-prueba', '1');
     localStorage.removeItem('mansondumerd-prueba');
   } catch { storageOk = false; }
+  if (sync) sync.start(); // sube lo pendiente al entrar o al volver la conexión
 
   MD.state = {
     save,
-    saveNow: save,
+    saveNow,
+    sync,
     reset,
     sanitize: MD.sanitizeMeta,
     lv: id => MD.meta.upgrades[id] || 0,

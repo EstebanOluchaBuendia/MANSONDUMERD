@@ -67,7 +67,7 @@ function createGame({ storage = memoryStorage(), files = {}, scenes = false } = 
     held: name => (name === 'action' ? input.action : false),
     clear: noop,
   };
-  for (const file of ['src/meta.js', 'src/saves.js', 'src/state.js', 'src/creatures.js', 'src/play.js']) load(file);
+  for (const file of ['src/meta.js', 'src/saves.js', 'src/sync.js', 'src/state.js', 'src/creatures.js', 'src/play.js']) load(file);
   if (scenes) load('src/scenes.js');
 
   return {
