@@ -35,7 +35,7 @@
 MD.STAINS.polvo = { …, tier: 1 }        // sin `robot`
 // polvo 1 · barro 1 · cera 2 · hollin 2 · tela 3 · sangre 4 · restos 4 · seca 5
 MD.ROBOT_TIERS = [0, 1, 1, 2, 3, 4, 4]  // índice = nivel del Robot (ampliable si sube max)
-MD.TIER_NAMES = ['', 'POLVO Y BARRO', 'CERA Y HOLLÍN', 'TELARAÑAS', 'SANGRE Y RESTOS', 'SANGRE SECA']
+MD.TIER_NAMES = ['', 'POLVO', 'CERA', 'TELAS', 'SANGRE', 'SANGRE SECA'] // «HASTA CERA» en la tienda
 
 // Nodo nuevo, donde estaba `doncella`
 { id: 'utiles', tab: 'ayudantes', name: 'Útiles de la doncella', max: 1, base: 250000, growth: 1,

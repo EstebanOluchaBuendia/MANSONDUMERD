@@ -101,6 +101,16 @@ for (const [label, lv] of [['nivel 0', () => 0], ['nivel máximo', id => (MD.UPG
   for (const type of Object.keys(MD.STAINS)) if (!(E.workMult(type) > 0)) err(`MD.effects (${label}): workMult(${type}) no válido`);
 }
 
+// ---- Dificultad de las manchas y robots (spec 003) ----
+for (const [type, s] of Object.entries(MD.STAINS)) {
+  if (!Number.isInteger(s.tier) || s.tier < 1 || s.tier >= MD.TIER_NAMES.length) err(`mancha ${type}: tier ${s.tier} fuera de 1–${MD.TIER_NAMES.length - 1}`);
+}
+{
+  const robot = MD.UPGRADES.find(u => u.id === 'robot');
+  if (MD.ROBOT_TIERS.length !== robot.max + 1) err(`MD.ROBOT_TIERS debe tener ${robot.max + 1} entradas (Robot max ${robot.max})`);
+  MD.ROBOT_TIERS.forEach((t, i) => { if (i && t < MD.ROBOT_TIERS[i - 1]) err('MD.ROBOT_TIERS no puede bajar con el nivel'); });
+}
+
 // ---- Comprobaciones añadidas tras la auditoría ----
 const fs = require('fs');
 require(path.join(__dirname, '..', 'src', 'font.js'));

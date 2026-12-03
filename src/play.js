@@ -549,7 +549,7 @@
         const taken = new Set(helpers.map(o => o.target).filter(Boolean));
         let best = null, bestD = Infinity;
         for (const s of rs.stains) {
-          if (s.remaining <= 0 || !MD.STAINS[s.type].robot || taken.has(s)) continue;
+          if (s.remaining <= 0 || !fx.robotCan(s.type) || taken.has(s)) continue;
           const d = res.dist[s.r * rm.w + s.c];
           if (d >= 0 && d < bestD) { best = s; bestD = d; }
         }

@@ -6,18 +6,23 @@
   const P = MD.PAL;
 
   // work = segundos de fregado con la fregona básica · value = monedas
-  // chem = le afectan los Productos químicos · robot = lo friegan robots y aspiradora
+  // chem = le afectan los Productos químicos · tier = dificultad (1–5): los robots friegan hasta la de su nivel
+  // y la Aspiradora rebaja la dificultad 1
   MD.STAINS = {
-    polvo:  { name: 'Polvo',       work: 0.5, value: 1,  robot: true,  color: P.bone },
-    barro:  { name: 'Barro',       work: 0.9, value: 2,  robot: true,  color: P.wood5 },
-    cera:   { name: 'Cera',        work: 1.4, value: 3,  color: P.gold3 },
-    hollin: { name: 'Hollín',      work: 1.6, value: 4,  color: P.ash },
-    tela:   { name: 'Telaraña',    work: 1.2, value: 5,  chem: true, color: P.paper },
-    sangre: { name: 'Sangre',      work: 2.2, value: 9,  chem: true, color: P.wine3 },
-    seca:   { name: 'Sangre seca', work: 3.5, value: 16, chem: true, color: P.wine2 },
-    restos: { name: 'Restos',      work: 2.8, value: 12, chem: true, color: P.ash },
+    polvo:  { name: 'Polvo',       work: 0.5, value: 1,  tier: 1, color: P.bone },
+    barro:  { name: 'Barro',       work: 0.9, value: 2,  tier: 1, color: P.wood5 },
+    cera:   { name: 'Cera',        work: 1.4, value: 3,  tier: 2, color: P.gold3 },
+    hollin: { name: 'Hollín',      work: 1.6, value: 4,  tier: 2, color: P.ash },
+    tela:   { name: 'Telaraña',    work: 1.2, value: 5,  tier: 3, chem: true, color: P.paper },
+    sangre: { name: 'Sangre',      work: 2.2, value: 9,  tier: 4, chem: true, color: P.wine3 },
+    seca:   { name: 'Sangre seca', work: 3.5, value: 16, tier: 5, chem: true, color: P.wine2 },
+    restos: { name: 'Restos',      work: 2.8, value: 12, tier: 4, chem: true, color: P.ash },
   };
   MD.FLOOR_MULT = [1, 3, 7.2];
+  // Dificultad máxima que friegan robots y minirrobots según el nivel del Robot (índice = nivel)
+  MD.ROBOT_TIERS = [0, 1, 1, 2, 3, 4, 4];
+  // Nombre corto de la mancha más difícil de cada dificultad (HASTA CERA = cera, hollín y lo anterior)
+  MD.TIER_NAMES = ['', 'POLVO', 'CERA', 'TELAS', 'SANGRE', 'SANGRE SECA'];
   MD.STREAK_WINDOW = 1.5;  // segundos máximos entre manchas para mantener la racha
   MD.FEVER_WINDOW = 20;    // dos salas impecables en menos de esto activan la fiebre
 
@@ -49,6 +54,8 @@
 
   const dec = n => n.toFixed(2).replace('.', ',');
   const pick = (list, l) => list[Math.min(l, list.length - 1)];
+  // Ritmo corto para la tienda: un decimal, o entero desde 10 ("6,3", "11")
+  const rate = n => (n >= 10 ? String(Math.round(n)) : n.toFixed(1).replace('.', ','));
 
   /*
    * ÁRBOL DE MEJORAS (MEJORAS_Y_AMPLIACIONES.md §7)
@@ -109,8 +116,8 @@
 
     // ---- Ayudantes ----
     { id: 'robot', tab: 'ayudantes', name: 'Robot fregador', max: 6, base: 150, growth: 3, live: 'F1',
-      fx: l => (l ? `ROBOT ${dec(0.6 * Math.pow(1.8, l - 1))}/S` : 'SIN ROBOT'),
-      desc: 'Te sigue de sala en sala y friega polvo y barro por su cuenta.' },
+      fx: l => (l ? `${rate(0.6 * Math.pow(1.8, l - 1))}/S HASTA ${MD.TIER_NAMES[MD.ROBOT_TIERS[l]]}` : 'SIN ROBOT'),
+      desc: 'Te sigue y friega solo. Nv 3: también cera y hollín. Nv 4: telarañas. Nv 5: sangre y restos.' },
     { id: 'ejercito', tab: 'ayudantes', name: 'Ejército de robots', max: 3, base: 15000, growth: 4, req: { robot: 4 }, live: 'F2',
       fx: l => (l ? `${pick([0, 2, 4, 8], l)} MINIRROBOTS` : 'SIN EJÉRCITO'),
       desc: 'Cada sala impecable suma un minirrobot que te sigue el resto del bucle.' },
@@ -168,18 +175,20 @@
   MD.effects = lv => {
     const robotRate = lv('robot') ? 0.6 * Math.pow(1.8, lv('robot') - 1) : 0;
     const chemMult = Math.pow(0.75, lv('productos'));
+    const robotTier = MD.ROBOT_TIERS[Math.min(lv('robot'), MD.ROBOT_TIERS.length - 1)];
     return {
       power: Math.pow(1.22, lv('fregona')) * Math.pow(1.6, lv('vapor')),
       targets: 1 + lv('cabezal'),
       radius: 10 + 4 * lv('cabezal'),
       speed: 1 + 0.10 * lv('zapatillas'),
-      workMult: type => (MD.STAINS[type].robot && lv('aspiradora') ? 0.4 : 1) * (MD.STAINS[type].chem ? chemMult : 1),
+      workMult: type => (MD.STAINS[type].tier === 1 && lv('aspiradora') ? 0.4 : 1) * (MD.STAINS[type].chem ? chemMult : 1),
       vacuum: lv('aspiradora') > 0,
       aura: lv('vapor') ? 14 : 0,         // radio del aura de vapor (px)
       trail: lv('pulidora') ? 24 : 0,     // radio de la estela de la pulidora (px)
       dashCooldown: pick([0, 2, 1.5, 1], lv('patines')),
       dashDistance: 48,
       robotRate,
+      robotCan: type => MD.STAINS[type].tier <= robotTier,
       miniMax: pick([0, 2, 4, 8], lv('ejercito')),
       miniRate: Math.max(0.3, robotRate * 0.5),
       maidRate: lv('doncella') ? 4 * Math.pow(2, lv('doncella') - 1) : 0,

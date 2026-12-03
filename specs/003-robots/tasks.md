@@ -2,7 +2,7 @@
 
 Toma la **primera sin marcar**, abre solo su fichero y sigue `AGENTS.md`. Al terminar: pruebas, marcar, un commit y fin. Rama: `feature/003-robots`.
 
-- [ ] [R01](tasks/R01.md) · Robots por dificultad de mancha · *medio*
+- [x] [R01](tasks/R01.md) · Robots por dificultad de mancha · *medio*
 - [ ] [R02](tasks/R02.md) · Útiles de la doncella y fuera la doncella · *medio*
 - [ ] [R03](tasks/R03.md) · Devolución con aviso · *potente*
 - [ ] [R04](tasks/R04.md) · Simulador y calibrado · *potente*
