@@ -585,7 +585,17 @@
   // el resumen no compra sin querer) y, con el dedo, la primera pulsación en una fila solo la elige.
   const SHOP_GRACE = 0.4;
   SC.shop = {
-    enter(d) { this.tab = 0; this.sel = 0; this.scroll = 0; this.armed = -1; this.notice = d.notice || ''; this.bad = false; MD.audio.music('vals'); },
+    enter(d) {
+      this.tab = 0; this.sel = 0; this.scroll = 0; this.armed = -1; this.notice = d.notice || ''; this.bad = false;
+      MD.audio.music('vals');
+      // Spec 003: lo gastado en la doncella ya se devolvió al abrir la partida; aquí se avisa una vez
+      if (MD.meta.refund > 0) {
+        this.notice = `LA DONCELLA SE FUE. LE DEVUELVO ${MD.fmt(MD.meta.refund)} MONEDAS.`;
+        MD.say(this.notice);
+        MD.meta.refund = 0;
+        MD.state.save();
+      }
+    },
     save() {
       const ok = saveNow();
       this.notice = ok ? 'PARTIDA GUARDADA.' : 'NO SE PUDO GUARDAR.';

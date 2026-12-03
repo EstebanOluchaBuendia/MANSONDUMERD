@@ -112,3 +112,102 @@ test('limpiar el Cuarto de las doncellas deja los Útiles', () => {
   assert.equal(MD.meta.maidTools, true);
   assert.equal(MD.play.debug().dialog && MD.play.debug().dialog.title, MD.TOOLS_TEXT.title);
 });
+
+// ---- R03 · Devolución de la doncella ----
+const { memoryStorage } = require('./helpers/game.js');
+const SLOT = 'md3:slot:guest:1';
+// Partida guardada antes de la spec 003, con la doncella comprada
+function oldSave(storage, patch) {
+  const a = createGame({ storage });
+  a.MD.state.newSlot(1, 'VIEJA');
+  a.MD.meta.started = true;
+  a.MD.meta.coins = 1000;
+  a.MD.state.saveNow();
+  const rec = JSON.parse(storage.getItem(SLOT));
+  delete rec.meta.maidTools; // las partidas viejas no tenían estos campos
+  delete rec.meta.refund;
+  Object.assign(rec.meta, patch(rec.meta));
+  storage.setItem(SLOT, JSON.stringify(rec));
+}
+
+test('sanear devuelve lo gastado en la doncella, una sola vez', () => {
+  const { MD } = createGame();
+  const cases = [[1, 250000], [2, 1125000], [3, 4187500]];
+  for (const [level, back] of cases) {
+    const m = MD.sanitizeMeta({ coins: 10, upgrades: { doncella: level, robot: 2 } });
+    assert.equal(m.coins, 10 + back, `nv ${level}`);
+    assert.equal(m.refund, back);
+    assert.equal(JSON.stringify(m.upgrades), JSON.stringify({ robot: 2 }));
+    const again = MD.sanitizeMeta(JSON.parse(JSON.stringify(m)));
+    assert.equal(again.coins, m.coins, 'sanear otra vez no suma');
+    assert.equal(again.refund, back);
+  }
+  assert.equal(MD.sanitizeMeta({ refund: 5, upgrades: { doncella: 1 } }).refund, 250005, 'se acumula');
+  const top = MD.sanitizeMeta({ coins: Number.MAX_SAFE_INTEGER - 1, upgrades: { doncella: 3 } });
+  assert.equal(top.coins, Number.MAX_SAFE_INTEGER);
+  assert.ok(Number.isFinite(top.refund));
+  assert.equal(MD.sanitizeMeta({ upgrades: { doncella: 'x' } }).refund, 0);
+  assert.equal(MD.freshMeta().refund, 0);
+});
+
+test('ranura con doncella: devolución al abrir, aviso en la tienda una vez', () => {
+  const storage = memoryStorage();
+  oldSave(storage, () => ({ upgrades: { doncella: 2 }, maidFreed: true }));
+
+  // Abrir sin entrar en la tienda: el aviso queda pendiente y no se suma dos veces
+  const b = createGame({ storage });
+  assert.equal(b.MD.meta.coins, 1000 + 1125000);
+  assert.equal(b.MD.meta.refund, 1125000);
+  assert.equal(b.MD.meta.maidTools, true);
+  b.MD.state.saveNow();
+  const c = createGame({ storage, scenes: true });
+  assert.equal(c.MD.meta.coins, 1000 + 1125000);
+  assert.equal(c.MD.meta.refund, 1125000);
+
+  c.MD.sceneKit.continueGame();
+  assert.equal(c.MD.scenes.current(), 'shop');
+  assert.match(c.MD.sceneKit.SC.shop.notice, /DONCELLA/);
+  assert.equal(c.MD.meta.refund, 0);
+  const saved = JSON.parse(storage.getItem(SLOT)).meta;
+  assert.equal(saved.refund, 0);
+  assert.equal('doncella' in saved.upgrades, false);
+  assert.equal(saved.coins, 1000 + 1125000);
+
+  const d = createGame({ storage, scenes: true });
+  d.MD.sceneKit.continueGame();
+  assert.equal(d.MD.meta.coins, 1000 + 1125000);
+  assert.doesNotMatch(d.MD.sceneKit.SC.shop.notice, /DONCELLA/);
+});
+
+test('migración v2 con doncella: misma devolución', () => {
+  const storage = memoryStorage();
+  const { MD } = createGame({ storage: memoryStorage() });
+  const v2 = MD.freshMeta();
+  Object.assign(v2, { started: true, coins: 7, upgrades: { doncella: 3 } });
+  storage.setItem('mansondumerd-v2', JSON.stringify(v2));
+  const g = createGame({ storage });
+  assert.equal(g.MD.state.active(), 1);
+  assert.equal(g.MD.meta.coins, 7 + 4187500);
+  assert.equal(g.MD.meta.refund, 4187500);
+});
+
+test('el resumen de una partida con doncella no cambia lo guardado', () => {
+  const storage = memoryStorage();
+  oldSave(storage, () => ({ upgrades: { doncella: 1 } }));
+  const raw = storage.getItem(SLOT);
+  const { MD } = createGame({ storage: memoryStorage() });
+  const s = MD.summary(JSON.parse(raw).meta);
+  assert.equal(s.floor, 1);
+  assert.equal(storage.getItem(SLOT), raw);
+});
+
+test('copia de la nube con doncella: se devuelve al abrirla', () => {
+  const { MD } = createGame();
+  const saves = MD.makeSaves({ storage: memoryStorage(), now: () => 1, uuid: () => '00000000-0000-4000-8000-000000000001', fresh: MD.freshMeta, sanitize: MD.sanitizeMeta });
+  // Así guarda sync.js lo que baja de Supabase: el registro tal cual, saneado al leerlo
+  saves.putRecord(1, { id: 'nube-1', rev: 3, cloudRev: 3, dirty: false, meta: { version: 2, coins: 5, upgrades: { doncella: 1 } } });
+  const m = saves.open(1).meta;
+  assert.equal(m.coins, 250005);
+  assert.equal(m.refund, 250000);
+  assert.equal('doncella' in m.upgrades, false);
+});

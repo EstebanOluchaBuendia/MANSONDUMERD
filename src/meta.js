@@ -19,6 +19,7 @@
       lore: [],                // notas leídas
       maxFloor: 0,             // piso más alto pisado (desbloquea ramas del árbol)
       maidTools: false,        // Útiles de la doncella encontrados en el ático (spec 003)
+      refund: 0,               // monedas devueltas por la doncella (spec 003) que aún no se han avisado
       won: false,              // final alcanzado: desbloquea las reliquias
       // playTime en segundos; history: un registro por bucle para las pruebas con jugadores (§8.4)
       stats: { loops: 0, earned: 0, cleaned: 0, kills: 0, roomRecords: {}, playTime: 0, firstClearAt: {}, history: [] },
@@ -38,6 +39,10 @@
     ? Object.fromEntries(Object.entries(v).filter(([k, x]) => ok(k, x))) : {});
   const bool = (v, def) => (typeof v === 'boolean' ? v : def);
 
+  // La doncella fantasma se quitó en la spec 003. Sus precios se guardan aquí para devolver lo gastado.
+  const OLD_MAID = { base: 250000, growth: 3.5, max: 3 };
+  const maidSpent = l => { let sum = 0; for (let k = 0; k < l; k++) sum += MD.cost(OLD_MAID, k); return sum; };
+
   function sanitizeMeta(saved) {
     const base = freshMeta();
     const roomIds = new Set(MD.ROOMS.map(r => r.id));
@@ -51,12 +56,16 @@
       const v = int(l, 0, ups[id], 0);
       if (v) upgrades[id] = v;
     }
+    // Devolución: la mejora vieja desaparece en este mismo objeto, así que al guardarse no se repite
+    const oldUps = saved.upgrades && typeof saved.upgrades === 'object' ? saved.upgrades : {};
+    const back = maidSpent(int(oldUps.doncella, 0, OLD_MAID.max, 0));
+    const MAX = Number.MAX_SAFE_INTEGER;
     const meta = {
       ...base,
       rev: int(saved.rev, 0, Number.MAX_SAFE_INTEGER, 0),
       started: bool(saved.started, false),
       inRun: bool(saved.inRun, false),
-      coins: num(saved.coins, 0, Number.MAX_SAFE_INTEGER, 0),
+      coins: Math.min(MAX, num(saved.coins, 0, MAX, 0) + back),
       gears: int(saved.gears, 0, 999, 0),
       clockLevel: int(saved.clockLevel, 0, MD.CLOCK.length - 1, 0),
       upgrades,
@@ -66,6 +75,7 @@
       lore: list(saved.lore, id => noteIds.has(id)),
       maxFloor: int(saved.maxFloor, 0, 2, 0),
       maidTools: bool(saved.maidTools, bool(saved.maidFreed, false)), // maidFreed: nombre anterior a la spec 003
+      refund: Math.min(MAX, int(saved.refund, 0, MAX, 0) + back),
       won: bool(saved.won, false),
       stats: {
         ...base.stats, ...s,
