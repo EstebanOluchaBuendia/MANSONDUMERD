@@ -115,8 +115,8 @@
       desc: 'Amplía lo que ves en el ático a oscuras.' },
 
     // ---- Ayudantes ----
-    { id: 'robot', tab: 'ayudantes', name: 'Robot fregador', max: 6, base: 150, growth: 3, live: 'F1',
-      fx: l => (l ? `${rate(0.6 * Math.pow(1.8, l - 1))}/S HASTA ${MD.TIER_NAMES[MD.ROBOT_TIERS[l]]}` : 'SIN ROBOT'),
+    { id: 'robot', tab: 'ayudantes', name: 'Robot fregador', max: 6, base: 150, growth: 2.3, live: 'F1',
+      fx: l => (l ? `${rate(1.2 * Math.pow(1.8, l - 1))}/S HASTA ${MD.TIER_NAMES[MD.ROBOT_TIERS[l]]}` : 'SIN ROBOT'),
       desc: 'Te sigue y friega solo. Nv 3: también cera y hollín. Nv 4: telarañas. Nv 5: sangre y restos.' },
     { id: 'ejercito', tab: 'ayudantes', name: 'Ejército de robots', max: 3, base: 15000, growth: 4, req: { robot: 4 }, live: 'F2',
       fx: l => (l ? `${pick([0, 2, 4, 8], l)} MINIRROBOTS` : 'SIN EJÉRCITO'),
@@ -174,7 +174,7 @@
    */
   MD.effects = lv => {
     // Útiles de la doncella: robots y minirrobots friegan sangre seca y van ×1,5
-    const robotRate = lv('robot') ? 0.6 * Math.pow(1.8, lv('robot') - 1) * (lv('utiles') ? 1.5 : 1) : 0;
+    const robotRate = lv('robot') ? 1.2 * Math.pow(1.8, lv('robot') - 1) * (lv('utiles') ? 1.5 : 1) : 0;
     const chemMult = Math.pow(0.75, lv('productos'));
     const robotTier = lv('utiles') ? 5 : MD.ROBOT_TIERS[Math.min(lv('robot'), MD.ROBOT_TIERS.length - 1)];
     return {

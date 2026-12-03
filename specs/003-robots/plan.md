@@ -43,7 +43,7 @@ MD.TIER_NAMES = ['', 'POLVO', 'CERA', 'TELAS', 'SANGRE', 'SANGRE SECA'] // «HAS
 
 // MD.effects(lv)
 robotTier            // lv('utiles') ? 5 : MD.ROBOT_TIERS[lv('robot')]
-robotRate            // 0.6 × 1.8^(nv−1) × (lv('utiles') ? 1.5 : 1); 0 sin robot
+robotRate            // 1.2 × 1.8^(nv−1) × (lv('utiles') ? 1.5 : 1); 0 sin robot (R04: antes 0,6; coste ×2,3 por nivel, antes ×3)
 miniRate             // max(0.3, robotRate × 0.5), como hoy
 robotCan(type)       // MD.STAINS[type].tier <= robotTier
 workMult(type)       // Aspiradora: tier === 1 → ×0.4 (mismos números que hoy)
