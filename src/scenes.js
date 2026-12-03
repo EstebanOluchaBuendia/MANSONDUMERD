@@ -803,7 +803,7 @@
   function update(dt) {
     t += dt;
     // Tiempo de juego (§8.4): sin contar menús ni la pausa, donde el reloj está detenido
-    if (!['title', 'slots', 'account', 'stats', 'options', 'pause'].includes(current)) MD.meta.stats.playTime += dt;
+    if (!['title', 'slots', 'account', 'conflict', 'stats', 'options', 'pause'].includes(current)) MD.meta.stats.playTime += dt;
     if (current !== 'play') MD.play.prewarm(); // fondos de sala listos antes de entrar
     if (SC[current].update) SC[current].update(dt);
   }

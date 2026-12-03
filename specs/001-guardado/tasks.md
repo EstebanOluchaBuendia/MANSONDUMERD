@@ -13,6 +13,6 @@ Toma la **primera sin marcar**, abre solo su fichero y sigue `AGENTS.md`. Al ter
 - [x] [S07](tasks/S07.md) · Cliente de nube · *económico*
 - [x] [S08](tasks/S08.md) · Pantallas de cuenta · *económico*
 - [x] [S09](tasks/S09.md) · Cola de subida · *medio*
-- [ ] [S10](tasks/S10.md) · Conflictos y borrados entre dispositivos · *potente*
+- [x] [S10](tasks/S10.md) · Conflictos y borrados entre dispositivos · *potente*
 - [ ] [S11](tasks/S11.md) · Primer acceso y cierre de sesión · *medio*
 - [ ] [S12](tasks/S12.md) · Exportación, pruebas y publicación · *económico* · **punto de parada 2**

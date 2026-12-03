@@ -97,6 +97,8 @@
     },
     play(n) {
       if (!this.list[n - 1]) { this.newGame(n); return; }
+      // Con un conflicto pendiente, primero se elige versión
+      if (MD.state.status(n) === 'conflict') { go('conflict', { back: 'slots', slot: n }); return; }
       if (!MD.state.openSlot(n)) { this.done(false, '', 'NO SE PUEDE ABRIR ESA PARTIDA'); return; }
       if (MD.meta.started) continueGame();
       else go('intro');
@@ -232,5 +234,163 @@
         drawMenu(c, this.confirm, 84, MD.W / 2, 13);
       }
     },
+  };
+
+  // ---- Conflictos entre dispositivos (spec §5.5): solo en el título o la tienda, nunca en mitad del bucle ----
+  const sync = () => MD.state.sync;
+  const snoozed = new Set(); // «decidir más tarde»: no se vuelve a abrir solo hasta que el conflicto cambie
+  const keyOf = c => `${c.slot}:${c.kind}:${c.local.id}:${c.remote.id}:${c.remote.rev}`;
+  const pending = () => (sync() ? sync().conflicts() : []).filter(c => !snoozed.has(keyOf(c)));
+
+  function when(ms) {
+    if (!ms) return '—';
+    const d = new Date(ms);
+    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    if (day === today.getTime()) return `HOY ${hm}`;
+    if (day === today.getTime() - 86400000) return `AYER ${hm}`;
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${hm}`;
+  }
+  // «24/27 · 1 H 12 MIN»
+  function brief(meta, summaryRow) {
+    const s = meta ? MD.summary(meta) : summaryRow;
+    if (!s) return '—';
+    return `${s.rooms}/${s.roomsTotal} · ${duration(s.playTime || 0)}`;
+  }
+  const OPTIONS = {
+    conflict: [['local', 'USAR ESTA'], ['remote', 'USAR NUBE'], ['both', 'CONSERVAR AMBAS']],
+    slotTaken: [['local', 'USAR ESTA'], ['remote', 'USAR NUBE'], ['both', 'CONSERVAR AMBAS']],
+    remoteDeleted: [['local', 'CONSERVAR COMO NUEVA'], ['remote', 'ACEPTAR BORRADO']],
+  };
+  const ERRORS = {
+    conflict: 'LA NUBE HA CAMBIADO: MIRA LAS VERSIONES Y ELIGE DE NUEVO',
+    full: 'NO HAY RANURA LIBRE PARA CONSERVAR AMBAS',
+    network: 'NUBE NO DISPONIBLE. PUEDES SEGUIR JUGANDO',
+    paused: 'NUBE NO DISPONIBLE. PUEDES SEGUIR JUGANDO',
+    session: 'LA SESIÓN HA CADUCADO. VUELVE A ENTRAR',
+  };
+
+  SC.conflict = {
+    enter({ back = 'title', slot = null } = {}) {
+      this.back = back;
+      this.busy = false;
+      this.msg = '';
+      this.act = 0;
+      if (slot) for (const c of (sync() ? sync().conflicts() : [])) if (c.slot === slot) snoozed.delete(keyOf(c));
+      this.pick(slot);
+    },
+    pick(slot) {
+      const list = pending();
+      this.c = list.find(c => c.slot === slot) || list[0] || null;
+      this.act = 0;
+      if (this.c) say(`${this.header()}. ${this.options()[0][1]}`);
+    },
+    header() {
+      const c = this.c;
+      if (c.kind === 'remoteDeleted') return `«${c.local.name}» SE BORRÓ EN OTRO DISPOSITIVO`;
+      if (c.kind === 'slotTaken') return `RANURA ${c.slot}: OTRA PARTIDA EN LA NUBE`;
+      return `HAY DOS VERSIONES DE «${c.local.name}»`;
+    },
+    options() { return OPTIONS[this.c.kind]; },
+    enabled(i) { return !(this.options()[i][0] === 'both' && !this.c.canKeepBoth); },
+    leave() {
+      if (this.c) snoozed.add(keyOf(this.c));
+      const next = pending()[0];
+      if (next) { this.pick(next.slot); return; }
+      go(this.back);
+    },
+    async choose(i) {
+      if (this.busy || !this.c) return;
+      if (!this.enabled(i)) { MD.audio.sfx('deny'); this.msg = ERRORS.full; say(this.msg); return; }
+      this.busy = true;
+      this.msg = '';
+      const slot = this.c.slot;
+      const r = await sync().resolve(slot, this.options()[i][0]);
+      this.busy = false;
+      if (MD.scenes.current() !== 'conflict') return;
+      if (!r.ok) {
+        this.msg = ERRORS[r.error] || 'ALGO HA FALLADO. INTÉNTALO DE NUEVO';
+        say(this.msg);
+        this.pick(slot);
+        if (!this.c) go(this.back);
+        return;
+      }
+      MD.audio.sfx('buy');
+      const next = pending()[0];
+      if (next) { this.pick(next.slot); this.msg = 'HECHO. QUEDA OTRO CONFLICTO'; } else go(this.back);
+    },
+    update() { if (!this.c && !this.busy) this.pick(null); if (!this.c) go(this.back); },
+    key(a) {
+      if (MD.form.isOpen() || this.busy || !this.c) return;
+      const n = this.options().length;
+      if (a === 'back' || a === 'pause') { MD.audio.sfx('move'); this.leave(); return; }
+      if (a === 'left' || a === 'up') { this.act = (this.act + n - 1) % n; MD.audio.sfx('move'); say(this.options()[this.act][1]); }
+      else if (a === 'right' || a === 'down') { this.act = (this.act + 1) % n; MD.audio.sfx('move'); say(this.options()[this.act][1]); }
+      else if (a === 'confirm' || a === 'action') { MD.audio.sfx('select'); this.choose(this.act); }
+    },
+    render(c) {
+      c.drawImage(g.titleBg(), 0, 0);
+      g.dither(c, 0, 0, MD.W, MD.H, 0.75, P.ink);
+      if (!this.c) return;
+      const k = this.c;
+      g.R(c, 8, 22, MD.W - 16, 120, P.ink);
+      g.R(c, 8, 22, MD.W - 16, 2, P.wine3);
+      text(c, this.header(), MD.W / 2, 30, P.gold2, { align: 'center' });
+      const colL = 20, colR = 170;
+      text(c, 'ESTE DISPOSITIVO', colL, 48, P.bone);
+      text(c, 'NUBE', colR, 48, P.bone);
+      if (k.kind === 'slotTaken') {
+        text(c, k.local.name, colL, 60, P.ash);
+        text(c, k.remote.name, colR, 60, P.ash);
+      }
+      const y = k.kind === 'slotTaken' ? 72 : 62;
+      text(c, brief(k.local.meta), colL, y, P.clean);
+      text(c, when(k.local.updatedAt), colL, y + 11, P.ash);
+      if (k.remote.deleted) text(c, 'BORRADA', colR, y, P.wine4);
+      else {
+        text(c, brief(k.remote.data, k.remote.summary), colR, y, P.clean);
+        text(c, when(k.remote.updatedAt), colR, y + 11, P.ash);
+      }
+      text(c, 'LO QUE NO ELIJAS QUEDA COMO RESPALDO AQUÍ', MD.W / 2, 100, P.mauve, { align: 'center' });
+
+      const opts = this.options();
+      const widths = opts.map(([, label]) => font.measure(label) + 12);
+      const gap = 6;
+      let x = MD.W / 2 - (widths.reduce((s, w) => s + w, 0) + gap * (opts.length - 1)) / 2;
+      opts.forEach(([, label], i) => {
+        const on = i === this.act, ok = this.enabled(i);
+        g.R(c, x, 118, widths[i], 13, on ? P.wine2 : P.dusk);
+        text(c, label, x + widths[i] / 2, 121, !ok ? P.stone : on ? P.gold3 : P.bone, { align: 'center' });
+        region(x, 118, widths[i], 13, () => { if (!this.busy) { this.act = i; MD.audio.sfx('select'); this.choose(i); } });
+        x += widths[i] + gap;
+      });
+      const msg = this.busy ? 'GUARDANDO…' : this.msg;
+      if (msg) text(c, msg, MD.W / 2, 150, P.wine4, { align: 'center', shadow: P.ink });
+
+      const later = 'DECIDIR MÁS TARDE';
+      const bw = font.measure(later) + 12;
+      g.R(c, 8, MD.H - 14, bw, 12, P.dusk);
+      text(c, later, 8 + bw / 2, MD.H - 11, P.bone, { align: 'center' });
+      region(8, MD.H - 14, bw, 12, () => { if (!this.busy) { MD.audio.sfx('move'); this.leave(); } });
+      text(c, '←→ ELEGIR · ENTER', MD.W - 8, MD.H - 11, P.mauve, { align: 'right' });
+    },
+  };
+
+  // El título y la tienda abren la pantalla de conflicto si hay alguno pendiente (nunca durante el bucle)
+  for (const name of ['title', 'shop']) {
+    const scene = SC[name];
+    const update = scene.update;
+    scene.update = function (dt) {
+      if (update) update.call(this, dt);
+      if (MD.scenes.current() === name && !MD.form.isOpen() && pending().length) go('conflict', { back: name });
+    };
+  }
+  // Al volver al título se compara con la nube (como mucho cada 15 s): así se ven los cambios de otro dispositivo
+  let lastReconcile = 0;
+  const titleEnter = SC.title.enter;
+  SC.title.enter = function (d) {
+    titleEnter.call(this, d);
+    if (sync() && Date.now() - lastReconcile > 15000) { lastReconcile = Date.now(); sync().reconcile(); }
   };
 })();

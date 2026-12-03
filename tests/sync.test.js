@@ -68,6 +68,14 @@ function fakeCloud() {
         return { ok: true, rev: row.rev };
       },
     },
+    // Lecturas (no cuentan como llamadas: las pruebas miden subidas y borrados)
+    async listSaves() {
+      return { ok: true, saves: [...rows.entries()].map(([id, r]) => ({ id, slot: r.slot, name: r.name, rev: r.rev, deleted: r.deleted, summary: null, updatedAt: 0 })) };
+    },
+    async getSave(id) {
+      const r = rows.get(id);
+      return r ? { ok: true, save: { id, slot: r.slot, name: r.name, rev: r.rev, deleted: r.deleted, updatedAt: 0, summary: null, data: JSON.parse(r.json || '{}') } } : { ok: false, error: 'invalid' };
+    },
     async putSave(args) {
       calls.push({ op: 'put', at: cloud.clock.now(), args: plain(args) });
       if (cloud.hook) { const r = await cloud.hook('put', args); if (r) return r; }

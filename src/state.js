@@ -29,8 +29,24 @@
 
   // Cola de subida a la nube (sync.js). Sin nube (config vacío, file://, pruebas) no hace nada.
   const sync = MD.makeSync && MD.cloud
-    ? MD.makeSync({ saves, cloud: MD.cloud, notify: m => { notice = m; } })
+    ? MD.makeSync({
+      saves,
+      cloud: MD.cloud,
+      notify: m => { notice = m; },
+      hooks: {
+        // Se adoptó la versión de la nube en la ranura abierta: se recarga (y otra pestaña queda obsoleta)
+        adopted: n => { if (n === slot) openSlot(n); },
+        removed: n => { if (n === slot) closeSlot(); },
+        // Nunca se cambia la partida con la que se está jugando
+        canTouch: n => !(n === slot && inLoop()),
+      },
+    })
     : null;
+
+  function closeSlot() {
+    slot = null;
+    MD.meta = { ...MD.freshMeta(), settings: MD.meta.settings };
+  }
 
   const storedSettings = () => MD.sanitizeMeta({ settings: saves.settings() || undefined }).settings;
 
@@ -68,10 +84,7 @@
   const renameSlot = (n, name) => Boolean(saves.rename(n, name));
   function removeSlot(n) {
     if (!saves.remove(n)) return false;
-    if (n === slot) {
-      slot = null;
-      MD.meta = { ...MD.freshMeta(), settings: MD.meta.settings };
-    }
+    if (n === slot) closeSlot();
     return true;
   }
 

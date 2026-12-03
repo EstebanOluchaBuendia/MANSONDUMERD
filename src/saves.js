@@ -287,6 +287,32 @@
         const raw = S.getItem(key.slot(n));
         return raw != null && trySet(key.backup(n), raw);
       },
+      // Respalda una versión que no está en la ranura (por ejemplo, la de la nube que se descarta)
+      stash(n, reg) {
+        checkSlot(n);
+        return put(key.backup(n), { ...reg, slot: n, meta: strip(reg.meta || {}) });
+      },
+      // Ranuras de otro propietario (invitado al entrar en una cuenta): leer y quitar sin tocar las propias
+      peek(o, n) {
+        checkSlot(n);
+        const r = readRecord(n, o);
+        return r ? view(r) : null;
+      },
+      peekGhost(o, n) {
+        checkSlot(n);
+        return S.getItem(key.ghost(n, o));
+      },
+      drop(o, n) {
+        checkSlot(n);
+        let ok = tryRemove(key.slot(n, o)) && tryRemove(key.ghost(n, o));
+        const idx = parse(S.getItem(key.index(o)));
+        if (isObj(idx) && idx.active === n) ok = trySet(key.index(o), JSON.stringify({ active: null })) && ok;
+        return ok;
+      },
+      setGhostRaw(n, raw) {
+        checkSlot(n);
+        return raw == null ? tryRemove(key.ghost(n)) : trySet(key.ghost(n), raw);
+      },
       deleted,
       clearDeleted(id) {
         return trySet(key.deleted(), JSON.stringify(deleted().filter(d => d.id !== id)));
