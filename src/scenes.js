@@ -547,8 +547,11 @@
     return { ...info, coins: price, state: MD.meta.coins >= price ? 'ok' : 'poor', effect: `${u.fx(l)} → ${u.fx(l + 1)}` };
   }
 
+  // Solo el siguiente nodo que abre (el de nivel más cercano aún no alcanzado): dos nombres no caben en una línea
   function unlocks(u) {
-    return MD.UPGRADES.filter(x => x.req && x.req[u.id] && !x.info).map(x => `${x.name.toUpperCase()} (NV ${x.req[u.id]})`);
+    return MD.UPGRADES.filter(x => x.req && x.req[u.id] > lv(u.id) && !x.info)
+      .sort((a, b) => a.req[u.id] - b.req[u.id]).slice(0, 1)
+      .map(x => `${x.name.toUpperCase()} (NV ${x.req[u.id]})`);
   }
 
   function buy(info) {

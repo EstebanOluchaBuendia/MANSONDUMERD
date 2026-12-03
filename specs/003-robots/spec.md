@@ -1,6 +1,6 @@
 # Spec 003 · Robots que limpian todo y adiós a la doncella
 
-Estado: **borrador (2026-12-03)**, con las decisiones de Esteban incluidas; falta aprobar spec, plan y tareas · Decisiones comunes: [../README.md](../README.md)
+Estado: **aprobada (2026-12-03)** e implementada (R01–R05) · Decisiones comunes: [../README.md](../README.md)
 
 Leyenda: **[E]** pedido o aceptado por Esteban · **[P]** propuesta de esta spec, se puede cambiar al revisar.
 

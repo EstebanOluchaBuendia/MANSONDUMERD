@@ -322,7 +322,7 @@ Oscuro (visión limitada sin el Farol), ratas gordas, arañas tejedoras, nidos y
 | # | Sala | Suciedad | Criaturas | Detalle / secreto |
 |---|---|---|---|---|
 | 19 | Desván | 40 polvo, 14 sangre seca, 14 telaraña | 5 ratas gordas, 6 arañas | Distribuidor oscuro |
-| 20 | Cuarto de las doncellas | 22 polvo, 8 sangre seca, 8 telaraña | 3 ratas gordas, 1 tejedora | Al limpiarlo por primera vez se libera a la **Doncella fantasma** (desbloquea la mejora) |
+| 20 | Cuarto de las doncellas | 22 polvo, 8 sangre seca, 8 telaraña | 3 ratas gordas, 1 tejedora | Al limpiarlo por primera vez aparecen los **Útiles de la doncella** (desbloquean su nodo; spec 003) |
 | 21 | Cuarto del mayordomo | 20 polvo, 10 sangre seca, 8 cera | 4 ratas gordas | Nota 10 |
 | 22 | Trastero | 44 polvo, 20 barro, 12 sangre seca | 6 ratas gordas, 2 nidos | Laberinto de muebles |
 | 23 | Cuarto oscuro | 16 hollín, 10 sangre seca, 8 telaraña | 2 tejedoras, 4 arañas | Luz roja (cambio de paleta); nota 11 |
@@ -455,7 +455,7 @@ Las reliquias no se pueden comprar antes del final: si se gastaran engranajes en
 |---|---|---|---|---|---|---|
 | Zapatillas de suela blanda | 10 | +10 % de velocidad | 20 | ×1,8 | — | F1 |
 | Brújula de manchas | 1 | Flecha hacia la mancha restante más cercana (sala ≥ 80 %) | 150 | — | — | F1 |
-| Plano de la mansión | 1 | Plano con la tecla M (y en la pausa): % por sala, sala actual, escaleras descubiertas y dónde trabaja la doncella | 300 | — | Planta baja impecable alguna vez | F2 |
+| Plano de la mansión | 1 | Plano con la tecla M (y en la pausa): % por sala, sala actual, escaleras descubiertas | 300 | — | Planta baja impecable alguna vez | F2 |
 | Patines | 3 | Esprint (Mayús, K o botón B): 3 tiles, recarga 2 s → 1,5 s → 1 s | 2.000 | ×3,5 | Zapatillas 4 | F2 |
 | Farol de aceite | 3 | Radio de visión en el ático: 3 → 5 → 7 → sala entera | 5.000 | ×2,5 | Piso 3 | F4 |
 
@@ -463,10 +463,10 @@ Las reliquias no se pueden comprar antes del final: si se gastaran engranajes en
 
 | Mejora | Niveles | Efecto | Base | Crec. | Requisito | Mecánica |
 |---|---|---|---|---|---|---|
-| Robot fregador | 6 | Limpia polvo y barro solo: 0,6 trabajo/s, ×1,8 por nivel. **Te sigue entre salas** (arregla T3) | 150 | ×3,0 | — | F1 |
+| Robot fregador | 6 | Friega solo: 1,2 trabajo/s, ×1,8 por nivel. Con cada nivel, manchas más difíciles: nv 1–2 polvo y barro · 3 cera y hollín · 4 telarañas · 5–6 sangre y restos (spec 003). **Te sigue entre salas** (arregla T3) | 150 | ×2,3 | — | F1 |
 | Gato Bigotes | 3 | Persigue y caza todas las ratas de la sala desde el nivel 1 (a las gordas les hace daño); cada nivel corre más (×1 / ×1,31 / ×1,63) | 2.500 | ×3,0 | Piso 2 | F3 |
-| Ejército de robots | 3 | Al completar una sala, se queda un minirrobot que te sigue el resto del bucle (máx. 2/4/8; friega a la mitad que el robot) | 15.000 | ×4,0 | Robot 4 | F2 |
-| Doncella fantasma | 3 | Limpia en paralelo la sala abierta más sucia del piso: 4 trabajo/s, ×2 por nivel (cobra como el robot, sin racha) | 250.000 | ×3,5 | Liberarla (sala 20) · Piso 3 | F2 |
+| Ejército de robots | 3 | Al completar una sala, se queda un minirrobot que te sigue el resto del bucle (máx. 2/4/8; friega a la mitad que el robot y las mismas manchas) | 15.000 | ×4,0 | Robot 4 | F2 |
+| Útiles de la doncella | 1 | Robots y minirrobots friegan también sangre seca y van ×1,5 (sustituye a la Doncella fantasma; spec 003) | 250.000 | — | Encontrarlos (sala 20) · Robot 5 · Piso 3 | F2 |
 
 ### 7.7 Rama ⚔ Armas (aparecen al llegar al piso 2)
 
@@ -647,7 +647,6 @@ Cada tileset: ~48 tiles (suelo ×4 variantes, bordes, esquinas, puertas abiertas
 | Fregona (capa aparte) | 16×16 | Se dibuja encima según dirección; cambia de aspecto con el nivel de Fregona/Cabezal |
 | Robot | 12×12 | Andar 2, limpiar 2 |
 | Gato | 16×12 | Andar 4, saltar 2 |
-| Doncella fantasma | 16×24 | Flotar 4 (parpadea un fotograma de cada dos: guiño 8 bits) |
 | Rata / Rata gorda | 12×8 / 16×12 | Correr 2, morir 2 |
 | Araña / Tejedora | 10×8 / 16×16 | Andar 2, saltar 2, disparar 2 |
 | Nido | 16×16 | Latido 2 |
@@ -723,7 +722,7 @@ Fregar (ruido filtrado), mancha limpia (arpegio corto; **el tono sube con la rac
 6. **Cobro inmediato:** cada mancha suelta su número flotante y el contador de monedas del HUD sube mientras friegas; el resumen del bucle destaca los récords batidos.
 7. **Mostrar el progreso:** en la tienda, una línea *"Bucle anterior: vestíbulo en 0:07 (récord: 0:05)"*. Ver bajar los tiempos de las primeras salas es la recompensa de la bola de nieve.
 8. **Controles inmediatos:** sin aceleración ni inercia; el personaje para en seco.
-9. **Ayudantes visibles:** con 8 mini-robots, 1 gato y la doncella fantasma la pantalla debe parecer un enjambre; es la imagen de "voy rapidísimo".
+9. **Ayudantes visibles:** con 1 robot, 8 mini-robots y 1 gato la pantalla debe parecer un enjambre; es la imagen de "voy rapidísimo".
 
 ---
 
@@ -749,7 +748,7 @@ src/
     movement.js        colisión por tiles
     cleaning.js        fregado, racha, fiebre
     creatures.js       IA, ataques, rastro de suciedad
-    helpers.js         robot, gato, doncella (BFS reutilizado)
+    helpers.js         robot, gato (BFS reutilizado)
     economy.js         pago por mancha, compras, reloj
     doors.js           puertas al 100 %, escaleras, descubrimiento
   render/
@@ -982,6 +981,13 @@ Recomendación: **no pasar de F1 hasta que los primeros 15 minutos enganchen**. 
   - que no falte ningún glifo.
 - `check-assets` detecta cualquier forma de color fuera de la paleta y las pistas que no se pueden analizar.
 - `playtest-report` aguanta informes incompletos.
+
+### Spec 003 · Robots y Útiles de la doncella (2026-12-03)
+
+- **Fuera la doncella fantasma:** limpiaba salas enteras sin el jugador y cobraba todos sus premios. Quien la compró recupera lo gastado (aviso una vez en la tienda).
+- **Robots por dificultad:** cada mancha tiene dificultad 1–5 y el Robot friega más tipos con cada nivel; los minirrobots, igual. Ritmo 1,2 trabajo/s (×1,8) y coste ×2,3.
+- **Útiles de la doncella:** su cuarto deja un cubo y un plumero que desbloquean el nodo: sangre seca y ×1,5 para los robots.
+- **Simulador:** los robots solo cuentan sobre las manchas que saben fregar; regla nueva de 15–40 % de ayuda en los pisos 2 y 3 (sale 24 %).
 
 ---
 

@@ -25,7 +25,7 @@ Esteban quiere crear una partida online, configurarla e invitar a otros a limpia
 ## 3. Cómo es hoy
 
 - `play.js` mezcla lógica, dibujo, sonido y estado global (`run`, `player`, `helpers`, `webs`).
-- Un jugador y una sala activa (`run.roomId`). Las criaturas solo se mueven en esa sala. Doncella: la sala abierta más sucia del piso.
+- Un jugador y una sala activa (`run.roomId`). Las criaturas solo se mueven en esa sala. (La doncella se quitó en la spec 003.)
 - `dialog` y pausa detienen el reloj; `hitstop` y `slowmo` alteran la simulación.
 - `MD.effects(lv)` y `MD.state.lv` leen el `MD.meta` global. Precios y requisitos de tienda están en `scenes.js` (`itemInfo`, `buy`).
 - Las salas iniciales son deterministas. La simulación usa `Math.random`, mezclado con efectos visuales.
@@ -88,14 +88,13 @@ TÍTULO → JUGAR ONLINE → CREAR / UNIRSE → LOBBY → BUCLE → RESUMEN → 
 
 | Tema | Regla |
 |---|---|
-| Salas | Se simulan todas las ocupadas. Las vacías quedan quietas, salvo el trabajo de la doncella |
+| Salas | Se simulan todas las ocupadas. Las vacías quedan quietas |
 | Criaturas | Persiguen al jugador vivo más cercano de su sala. "Vivo" = conectado; aquí no se muere |
 | Jugadores | No chocan entre sí. Cada uno tiene racha, esprint, ralentización e invulnerabilidad propios |
 | Mordisco | Resta del reloj común; solo el mordido queda invulnerable |
 | Dinero | Todo al bote común. La racha multiplica solo lo que limpia su jugador |
 | Fiebre | Común |
-| Ayudantes | Un solo equipo, sin multiplicarse: se reparten por turno entre jugadores. Si su dueño se va, pasan al siguiente |
-| Doncella | Una; sala abierta más sucia y sin jugadores, entre los pisos ocupados |
+| Ayudantes | Un solo equipo, sin multiplicarse: se reparten por turno entre jugadores. Si su dueño se va, pasan al siguiente. Cada robot friega solo las manchas de su dificultad (spec 003) |
 | Notas e historia | El descubrimiento es común. El texto se abre solo a quien lo encuentra y el reloj sigue; los demás ven un aviso |
 | Pausa u ocultar pestaña | Menú personal; el personaje queda quieto y el reloj sigue |
 | Parada de impacto/cámara lenta | Solo visual, en cada navegador |
