@@ -26,17 +26,19 @@
     }
   }
 
-  // Error inesperado: se guarda la partida y se avisa en pantalla en lugar de quedarse congelado
+  // Error inesperado: se intenta guardar y se avisa en pantalla en lugar de quedarse congelado.
+  // Solo se dice que está guardada si el guardado se confirmó.
   function crash(err) {
     crashed = true;
     console.error(err);
-    try { MD.state.save(); } catch { /* nada */ }
+    let saved = false;
+    try { saved = MD.state.save() === true; } catch { /* nada */ }
     const c = MD.gfx.ctx, P = MD.PAL;
     MD.gfx.R(c, 0, 0, MD.W, MD.H, P.ink);
     MD.font.draw(c, 'ALGO SE HA ROTO EN LA MANSIÓN', MD.W / 2, 70, P.wine4, { align: 'center' });
-    MD.font.draw(c, 'LA PARTIDA ESTÁ GUARDADA. RECARGA LA PÁGINA.', MD.W / 2, 86, P.bone, { align: 'center' });
+    MD.font.draw(c, saved ? 'LA PARTIDA ESTÁ GUARDADA. RECARGA LA PÁGINA.' : 'NO SE PUDO GUARDAR. RECARGA LA PÁGINA.', MD.W / 2, 86, saved ? P.bone : P.wine4, { align: 'center' });
     MD.font.draw(c, String(err && err.message || err).slice(0, 50), MD.W / 2, 110, P.mauve, { align: 'center' });
-    MD.say('Error inesperado. La partida está guardada: recarga la página.');
+    MD.say(saved ? 'Error inesperado. La partida está guardada: recarga la página.' : 'Error inesperado. No se pudo guardar: recarga la página.');
   }
 
   document.addEventListener('visibilitychange', () => {

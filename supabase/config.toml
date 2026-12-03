@@ -1,0 +1,8 @@
+# Configuración de Supabase CLI para MANSONDUMERD (solo lo que el proyecto necesita).
+# Se despliega contra el proyecto remoto con --remote=IDENTIFICADOR (GUIA-ESTEBAN pasos 4 a 6).
+project_id = "mansondumerd"
+
+# Función de cuentas: la llama el juego sin sesión (registro, recuperación), así que no exige JWT.
+# Ella misma valida el código de invitación, los límites y la contraseña.
+[functions.account]
+verify_jwt = false
