@@ -169,7 +169,11 @@
     render(c) {
       c.drawImage(g.titleBg(), 0, 0);
       g.dither(c, 0, 0, MD.W, MD.H, 0.75, P.ink);
-      text(c, this.header(), MD.W / 2, 8, P.gold2, { align: 'center', shadow: P.ink });
+      text(c, this.header(), MD.W / 2, 4, P.gold2, { align: 'center', shadow: P.ink });
+      // De quién son estas partidas: del invitado (este dispositivo) o de la cuenta que ha entrado
+      const u = MD.cloud && MD.cloud.user();
+      const mine = u && MD.state.saves.owner() === u.id;
+      text(c, mine ? `CUENTA ${u.username.toUpperCase()}` : 'INVITADO: SOLO EN ESTE DISPOSITIVO', MD.W / 2, 13, P.mauve, { align: 'center', shadow: P.ink });
 
       this.list.forEach((rec, i) => {
         const y = TOP + i * ROW;

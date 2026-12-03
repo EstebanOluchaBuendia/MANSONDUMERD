@@ -70,7 +70,7 @@
     let needReconcile = false;   // comparar con la nube antes de subir
     let epoch = 0;               // cambia al salir o cambiar de cuenta: las respuestas tardías se ignoran
 
-    const fail = (error, extra) => ({ ok: false, error, ...extra });
+    const fail = (error, extra) => ({ ...extra, ok: false, error });
     const user = () => { try { return cloud && cloud.enabled() ? cloud.user() : null; } catch { return null; } };
     // Solo se sincroniza con una cuenta abierta y las partidas de esa cuenta
     const active = () => { const u = user(); return Boolean(u && u.id === saves.owner()); };
@@ -382,6 +382,111 @@
       return fail(r.error);
     }
 
+    // ---- Cambio de propietario (entrar, salir): lo pendiente de antes ya no vale ----
+    function switchOwner(o) {
+      epoch++;
+      if (timer) { clock.clearTimeout(timer); timer = null; }
+      queue.clear();
+      later.clear();
+      conflicts.clear();
+      failures = 0;
+      lastError = null;
+      blocked = false;
+      needReconcile = false;
+      saves.setOwner(o);
+      H.ownerChanged(o);
+    }
+
+    // Primer acceso en este dispositivo: las partidas de invitado pasan a la cuenta con el MISMO id.
+    // Cada una se quita de invitado solo cuando la nube confirma su subida: repetir tras un corte no duplica.
+    // Si no cabe, decide({ slot, guest, occupant }) -> 'replace' (sustituir, ya confirmado) | 'keep' (dejar como invitado)
+    async function adoptGuest(decide = async () => 'keep') {
+      const u = user();
+      if (!u) return fail('session');
+      const guestActive = saves.activeOf('guest'); // la ranura de invitado que estaba abierta
+      if (saves.owner() !== u.id) switchOwner(u.id);
+      const ep = epoch;
+      const list = await cloud.listSaves();
+      if (ep !== epoch) return fail('session');
+      if (!list.ok) return fail(list.error); // las de invitado siguen intactas
+      const remoteLive = list.saves.filter(r => !r.deleted);
+      const result = { ok: true, moved: [], kept: [] };
+      let activeTarget = null;
+
+      for (const g of SLOTS) {
+        const guest = saves.peek('guest', g);
+        if (!guest) continue;
+        const takenBy = n => {
+          const l = saves.get(n);
+          if (l && l.id !== guest.id) return l;
+          return remoteLive.find(r => r.slot === n && r.id !== guest.id) || null;
+        };
+        // ¿Ya se movió antes (corte a medias)? Entonces su ranura es la que tiene su id
+        let target = SLOTS.find(n => { const l = saves.get(n); return l && l.id === guest.id; }) || null;
+        if (!target) target = !takenBy(g) ? g : SLOTS.find(n => !takenBy(n)) || null;
+        if (!target) {
+          const occupant = takenBy(g);
+          const choice = await decide({ slot: g, guest, occupant });
+          if (ep !== epoch) return fail('session');
+          if (choice !== 'replace') { result.kept.push(g); continue; }
+          // Sustituir: lo que había queda respaldado (la local y la de la nube) y se borra de la nube
+          target = g;
+          if (saves.get(g)) saves.backup(g);
+          const remoteOcc = remoteLive.find(r => r.slot === g && r.id !== guest.id);
+          if (remoteOcc) {
+            const full = await cloud.getSave(remoteOcc.id);
+            if (full.ok) saves.stash(g, remoteRecord(g, full.save, null));
+            const d = await cloud.deleteSave({ id: remoteOcc.id, baseRev: remoteOcc.rev });
+            if (ep !== epoch) return fail('session');
+            if (!d.ok && !(d.error === 'conflict' && d.deleted)) return fail(d.error, result);
+            remoteLive.splice(remoteLive.indexOf(remoteOcc), 1);
+          }
+        }
+        const here = saves.get(target);
+        if (!here || here.id !== guest.id) {
+          const ok = saves.putRecord(target, { ...guest, slot: target, rev: (here ? here.rev : 0) + 1, cloudRev: 0, dirty: true });
+          if (!ok) return fail('full', result);
+          saves.setGhostRaw(target, saves.peekGhost('guest', g));
+        }
+        const rec = saves.get(target);
+        const r = await cloud.putSave({ id: rec.id, slot: target, name: rec.name, baseRev: rec.cloudRev, data: rec.meta, summary: summary(rec.meta) });
+        if (ep !== epoch) return fail('session');
+        if (r.ok) {
+          saves.markSynced(target, rec.id, rec.rev, r.rev);
+          if (guestActive === g) activeTarget = target;
+          saves.drop('guest', g); // confirmado: ya no hace falta la copia de invitado
+          result.moved.push(target);
+        } else if (r.error === 'conflict') {
+          needReconcile = true; // la copia de invitado se queda hasta que se resuelva
+        } else {
+          return fail(r.error, result); // corte: lo que falta se moverá al repetir
+        }
+      }
+      if (activeTarget && !saves.active()) saves.setActive(activeTarget);
+      // Descarga las partidas de la cuenta que faltan aquí (cada una en su ranura)
+      needReconcile = true;
+      await flush();
+      if (ep !== epoch) return fail('session');
+      H.ownerChanged(u.id);
+      return result;
+    }
+
+    // Cerrar sesión: intenta subir; si todo está subido, borra las copias de la cuenta de este dispositivo.
+    // Con algo pendiente devuelve 'pending' (salvo force). Las de invitado no se tocan.
+    async function logout(force = false) {
+      const uid = saves.owner();
+      if (uid === 'guest') { await cloud.logout(); return { ok: true }; }
+      if (!force) {
+        if (active()) { needReconcile = false; await flush(); }
+        const pending = saves.list().some(r => r && r.dirty) || saves.deleted().length > 0 || conflicts.size > 0;
+        if (pending) return fail('pending');
+      }
+      switchOwner('guest');
+      saves.clearOwner(uid);
+      try { await cloud.logout(); } catch { /* la sesión ya no existe */ }
+      return { ok: true };
+    }
+
     // local | syncing | cloud | offline | conflict (error lo añade state.js: almacenamiento u otra pestaña)
     function status(n) {
       if (!active()) return 'local';
@@ -419,9 +524,8 @@
       status,
       conflicts: () => [...conflicts.values()].sort((a, b) => a.slot - b.slot).map(c => ({ ...c, canKeepBoth: Boolean(freeSlot(c.slot)) })),
       resolve,
-      // S11 completa estas
-      adoptGuest: async () => fail('unknown'),
-      logout: async () => fail('unknown'),
+      adoptGuest,
+      logout,
     };
   };
 })();

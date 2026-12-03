@@ -293,6 +293,10 @@
         return put(key.backup(n), { ...reg, slot: n, meta: strip(reg.meta || {}) });
       },
       // Ranuras de otro propietario (invitado al entrar en una cuenta): leer y quitar sin tocar las propias
+      activeOf(o) {
+        const idx = parse(S.getItem(key.index(o)));
+        return isObj(idx) && SLOTS.includes(idx.active) ? idx.active : null;
+      },
       peek(o, n) {
         checkSlot(n);
         const r = readRecord(n, o);

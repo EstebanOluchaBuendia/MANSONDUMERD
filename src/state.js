@@ -37,6 +37,13 @@
         // Se adoptó la versión de la nube en la ranura abierta: se recarga (y otra pestaña queda obsoleta)
         adopted: n => { if (n === slot) openSlot(n); },
         removed: n => { if (n === slot) closeSlot(); },
+        // Se entró o se salió de una cuenta: se abre la última ranura usada por ese propietario
+        ownerChanged: () => {
+          closeSlot();
+          stale = false;
+          const a = saves.active();
+          if (a) openSlot(a);
+        },
         // Nunca se cambia la partida con la que se está jugando
         canTouch: n => !(n === slot && inLoop()),
       },

@@ -100,7 +100,41 @@
           return r.ok ? null : message(r.error);
         },
       });
-      if (v && this.here()) { this.sel = 0; this.show(`HAS ENTRADO COMO ${this.user() ? this.user().username.toUpperCase() : ''}`); }
+      if (v) await this.afterLogin(`HAS ENTRADO COMO ${this.user() ? this.user().username.toUpperCase() : ''}`);
+    },
+
+    // Tras entrar: las partidas de invitado pasan a la cuenta y se descargan las de la cuenta
+    async afterLogin(okMessage) {
+      const sync = MD.state.sync;
+      if (!sync) { if (this.here()) { this.sel = 0; this.show(okMessage); } return; }
+      this.busy = true;
+      const r = await sync.adoptGuest(info => this.askReplace(info));
+      this.busy = false;
+      this.sel = 0;
+      if (!this.here()) return;
+      if (r.ok) {
+        const moved = r.moved.length;
+        this.show(moved ? `${okMessage}. ${moved === 1 ? 'TU PARTIDA PASA' : `TUS ${moved} PARTIDAS PASAN`} A LA CUENTA` : okMessage);
+      } else if (r.error === 'network' || r.error === 'paused') {
+        this.show('SIN CONEXIÓN: TUS PARTIDAS PASARÁN A LA CUENTA AL VOLVER A ENTRAR', true);
+      } else this.show(message(r.error), true);
+    },
+
+    // Una partida de invitado no cabe en la cuenta: dejarla como invitado (elegido) o sustituir la de la cuenta
+    askReplace({ slot, guest, occupant }) {
+      return new Promise(resolve => {
+        const done = choice => { this.confirm = null; resolve(choice); };
+        this.confirm = {
+          sel: 0,
+          question: `RANURA ${slot}: «${guest.name}» NO CABE EN TU CUENTA`,
+          cancel: () => resolve('keep'),
+          items: () => [
+            { label: 'DEJARLA COMO INVITADO', fn: () => done('keep') },
+            { label: `SUSTITUIR «${occupant.name}»`, fn: () => done('replace') },
+          ],
+        };
+        say(`${this.confirm.question}. dejarla como invitado`);
+      });
     },
 
     async register() {
@@ -122,7 +156,7 @@
       if (!v || !code) return;
       await presentCode('TU CÓDIGO DE RECUPERACIÓN', code);
       code = null;
-      if (this.here()) { this.sel = 0; this.show('CUENTA CREADA. YA HAS ENTRADO'); }
+      await this.afterLogin('CUENTA CREADA. YA HAS ENTRADO');
     },
 
     async recover() {
@@ -144,15 +178,31 @@
       if (!v || !code) return;
       await presentCode('TU NUEVO CÓDIGO DE RECUPERACIÓN', code);
       code = null;
-      if (this.here()) { this.sel = 0; this.show('CONTRASEÑA CAMBIADA. YA HAS ENTRADO'); }
+      await this.afterLogin('CONTRASEÑA CAMBIADA. YA HAS ENTRADO');
     },
 
-    async logout() {
+    // Cerrar sesión: se sube lo pendiente y se borran del dispositivo las copias de la cuenta.
+    // Si algo no se pudo subir, se pregunta (CANCELAR elegido).
+    async logout(force = false) {
+      const sync = MD.state.sync;
       this.busy = true;
-      const r = await MD.cloud.logout();
+      const r = sync ? await sync.logout(force) : await MD.cloud.logout();
       this.busy = false;
       this.sel = 0;
-      if (this.here()) this.show(r.ok ? 'SESIÓN CERRADA' : message(r.error), !r.ok);
+      if (!this.here()) return;
+      if (!r.ok && r.error === 'pending') {
+        this.confirm = {
+          sel: 0, // CANCELAR
+          question: 'HAY CAMBIOS QUE AÚN NO ESTÁN EN LA NUBE',
+          items: () => [
+            { label: 'CANCELAR', fn: () => { this.confirm = null; say('cancelado'); } },
+            { label: 'SALIR Y PERDER LO NO SUBIDO', fn: () => { this.confirm = null; this.logout(true); } },
+          ],
+        };
+        say(`${this.confirm.question}. cancelar`);
+        return;
+      }
+      this.show(r.ok ? 'SESIÓN CERRADA' : message(r.error), !r.ok);
     },
 
     askDelete() {
@@ -180,13 +230,23 @@
           return r.ok ? null : message(r.error, { invalid: 'CONTRASEÑA INCORRECTA' });
         },
       });
-      if (v && this.here()) { this.sel = 0; this.show('CUENTA BORRADA'); }
+      if (!v) return;
+      // El servidor confirmó el borrado: fuera también las copias de la cuenta en este dispositivo
+      if (MD.state.sync) await MD.state.sync.logout(true);
+      if (this.here()) { this.sel = 0; this.show('CUENTA BORRADA'); }
     },
 
     key(a) {
       if (MD.form.isOpen()) return;
       if (a === 'back' || a === 'pause') {
-        if (this.confirm) { this.confirm = null; MD.audio.sfx('move'); say('cancelado'); return; }
+        if (this.confirm) {
+          const c = this.confirm;
+          this.confirm = null;
+          if (c.cancel) c.cancel();
+          MD.audio.sfx('move');
+          say('cancelado');
+          return;
+        }
         go('title');
         return;
       }
