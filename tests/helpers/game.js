@@ -57,6 +57,7 @@ function createGame({ storage = memoryStorage(), files = {}, scenes = false } = 
   ctx.MD = ctx.window.MD;
   const MD = ctx.MD;
   load('src/data.js');
+  load('src/escape-data.js');
   load('src/config.js');
   MD.gfx = proxy();
   MD.audio = proxy();

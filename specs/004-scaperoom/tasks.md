@@ -4,7 +4,7 @@ Toma la **primera sin marcar**, abre solo su fichero y sigue `AGENTS.md`. Al ter
 
 - [x] [E01](tasks/E01.md) · Comprobar que `play.js` admite el modo · *medio*
 - [x] [E02](tasks/E02.md) · Motor de puzles · *potente*
-- [ ] [E03](tasks/E03.md) · Datos de los tres actos y validador · *potente*
+- [x] [E03](tasks/E03.md) · Datos de los tres actos y validador · *potente*
 - [ ] [E04](tasks/E04.md) · Desbloqueo, guardado y título · *medio*
 - [ ] [E05](tasks/E05.md) · Modo `escape` en el juego · *potente*
 - [ ] [E06](tasks/E06.md) · Inventario, candado, secuencia, cuaderno e intro · *medio* · **punto de parada 1** (Acto I jugable)
