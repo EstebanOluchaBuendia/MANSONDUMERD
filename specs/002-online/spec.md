@@ -18,7 +18,7 @@ Esteban quiere crear una partida online, configurarla e invitar a otros a limpia
 - [P] 2–4 jugadores, cada uno libre de ir por su cuenta.
 - [P] El modo individual queda igual y funciona aunque el online no esté.
 
-**Fuera de alcance:** competitivo, contrarreloj online, chat, amigos, búsqueda pública de partidas, varios servidores, entrar a mitad de un bucle, espectadores.
+**Fuera de alcance:** competitivo, contrarreloj online, «La última hebra» (spec 004, solo individual), chat, amigos, búsqueda pública de partidas, varios servidores, entrar a mitad de un bucle, espectadores.
 
 **Sería un fracaso si:** cambia el juego individual, un cliente puede inventarse dinero, se supera el presupuesto y se suspende la web, o una desconexión borra progreso.
 

@@ -11,4 +11,4 @@ Toma la **primera sin marcar**, abre solo su fichero y sigue `AGENTS.md`. Al ter
 - [x] [E07](tasks/E07.md) · Acto II en el juego: espejo, tijeras y montaplatos · *medio*
 - [x] [E08](tasks/E08.md) · Acto III en el juego y final · *medio*
 - [x] [E09](tasks/E09.md) · Dibujos, sonido y ambiente · *económico*
-- [ ] [E10](tasks/E10.md) · Recorrido automático, documentos y publicación · *económico* · **punto de parada 2**
+- [x] [E10](tasks/E10.md) · Recorrido automático, documentos y publicación · *económico* · **punto de parada 2**

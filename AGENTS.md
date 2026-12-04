@@ -44,6 +44,7 @@ Una tarea = una conversación. Si se necesita un paso humano, para y di: «Haz e
 | `src/input.js` | Teclado, táctil, mando | `axis`, `held`, `drain` |
 | `src/gfx.js` / `font.js` / `audio.js` | Dibujo / fuente / sonido | `drawHero`, `stainLayer`, `sfx` |
 | `src/main.js` | Bucle a 60 Hz y pantalla de error | `frame`, `crash` |
+| `src/escape*.js`, `scenes-escape.js` | «La última hebra» (spec 004): datos, motor y pantallas | `MD.ESCAPE`, `MD.makeEscape`, `newEscape`, `tools/check-escape.js` |
 | `tools/` | Validadores y simulador | — |
 
 `MD.meta` = lo que sobrevive. `run` (en `play.js`) = el bucle; se regenera y **no** se guarda.

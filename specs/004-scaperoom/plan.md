@@ -87,7 +87,7 @@ E.snapshot()            // objeto plano para meta.escapeRun
 
 ## 5. Integración con el juego
 
-- `MD.play.newRun('escape', { run: meta.escapeRun })`:
+- `MD.play.newRun('escape', { engine, hooks })` (`hooks`: `onSave`, `onRoom`, `onDone`; el motor llega ya restaurado desde `meta.escapeRun`):
   - Salas sin manchas y sin criaturas, todas marcadas como impecables.
   - Sin reloj de bucle ni medianoche; el reloj del HUD es `E.state.t`.
   - Arranca en `start` o en la posición guardada.

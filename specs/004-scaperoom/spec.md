@@ -1,6 +1,6 @@
 # Spec 004 · ScapeRoom: «La última hebra»
 
-Estado: **borrador (2026-12-04)**; falta aprobar spec, plan y tareas · Decisiones comunes: [../README.md](../README.md)
+Estado: **aprobada e implementada (2026-12-04)**, E01–E10 en `feature/004-scaperoom` · Decisiones comunes: [../README.md](../README.md)
 
 Leyenda: **[E]** pedido por Esteban · **[P]** propuesta de esta spec, se puede cambiar al revisar.
 
@@ -112,9 +112,9 @@ Son los del juego, más el inventario:
 |---|---|---|---|
 | Moverse | Flechas / WASD | Cruceta | Stick / cruceta |
 | Examinar / usar (junto a un objeto) | Espacio / Enter | A | A |
-| Inventario: elegir objeto | I o Tab | Botón de mochila | Y |
+| Mochila: elegir qué llevas en la mano | I o Mayús | Botón B | X |
 | Cuaderno (objetivo y pistas) | C | Desde la pausa | Desde la pausa |
-| Plano | M | Desde la pausa | Desde la pausa |
+| Plano | M o Tab | Tocar el HUD | Y |
 | Pausa | Esc / P | II | Start |
 
 - Con un objeto elegido en la mano, «usar» lo aplica a lo que tengas delante. Si no encaja, una frase lo dice («ESO NO SIRVE AQUÍ»).

@@ -989,6 +989,14 @@ Recomendación: **no pasar de F1 hasta que los primeros 15 minutos enganchen**. 
 - **Útiles de la doncella:** su cuarto deja un cubo y un plumero que desbloquean el nodo: sangre seca y ×1,5 para los robots.
 - **Simulador:** los robots solo cuentan sobre las manchas que saben fregar; regla nueva de 15–40 % de ayuda en los pisos 2 y 3 (sale 24 %).
 
+### Spec 004 · La última hebra (2026-12-04)
+
+- **Escape room tras el 100 %** (ganar con las 12 notas). Se empieza envuelto en seda en la Torre del reloj y se sale por la puerta principal del vestíbulo.
+- **Historia:** La Tejedora era Leonor Dumerd, costurera, que cosió la casa para que nadie se fuera sin despedirse. En 1988 llega su carta: «Se le olvidó despedirse».
+- **Tres actos, de arriba abajo:** el ático (aguja, paloma, escritorio de Anselmo, depósito y espejo), la planta noble (reloj de cuco, tijeras, muñeca, lavandería y montaplatos) y la planta baja (plato 13, comedor, puros, biblioteca, piano, gran reloj y retrato).
+- **Rejugable:** los códigos cambian en cada intento. Hay 6 memorias de seda opcionales, el cuaderno de Anselmo con ayudas (+2 min), sin derrota y con mejor marca.
+- **Puzles como datos** (`src/escape-data.js`), motor puro (`src/escape.js`) y validador (`tools/check-escape.js`, en `npm test`) que demuestra que no hay bloqueos.
+- No toca monedas, mejoras ni historia de la partida; el intento a medias viaja en la ranura (y en la nube).
 ---
 
 ## 14. Ideas para después

@@ -5,7 +5,7 @@
 | [001-guardado](001-guardado/spec.md) | Ranuras, cuentas y partidas en la nube | — | Implementada y fusionada |
 | [002-online](002-online/spec.md) | Cooperativo online de 2–4 jugadores | 001, 003 | Aprobada; plan por revisar |
 | [003-robots](003-robots/spec.md) | Robots que limpian todo; la doncella sale y deja sus Útiles | 001 | Aprobada e implementada (fusionada el 2026-12-04) |
-| [004-scaperoom](004-scaperoom/spec.md) | Escape room «La última hebra» tras el 100 %: de la Torre del reloj a la puerta principal | 001, 003 | Borrador; spec, plan y tareas por aprobar |
+| [004-scaperoom](004-scaperoom/spec.md) | Escape room «La última hebra» tras el 100 %: de la Torre del reloj a la puerta principal | 001, 003 | Implementada en `feature/004-scaperoom`; falta que Esteban la juegue y la fusione |
 
 Flujo: `spec.md` (qué y por qué) → `plan.md` (cómo) → `tasks.md` (pasos). **No se programa nada hasta aprobar la spec, el plan y las tareas.**
 
