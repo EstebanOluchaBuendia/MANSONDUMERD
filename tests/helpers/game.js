@@ -57,6 +57,7 @@ function createGame({ storage = memoryStorage(), files = {}, scenes = false } = 
   ctx.MD = ctx.window.MD;
   const MD = ctx.MD;
   load('src/data.js');
+  load('src/escape-data.js');
   load('src/config.js');
   MD.gfx = proxy();
   MD.audio = proxy();
@@ -67,8 +68,8 @@ function createGame({ storage = memoryStorage(), files = {}, scenes = false } = 
     held: name => (name === 'action' ? input.action : false),
     clear: noop,
   };
-  for (const file of ['src/meta.js', 'src/saves.js', 'src/sync.js', 'src/state.js', 'src/creatures.js', 'src/play.js']) load(file);
-  if (scenes) load('src/scenes.js');
+  for (const file of ['src/meta.js', 'src/escape.js', 'src/saves.js', 'src/sync.js', 'src/state.js', 'src/creatures.js', 'src/play.js']) load(file);
+  if (scenes) { load('src/scenes.js'); load('src/scenes-escape.js'); }
 
   return {
     MD,

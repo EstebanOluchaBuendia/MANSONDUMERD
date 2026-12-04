@@ -85,6 +85,10 @@
   let banner = null, message = null, dialog = null, transition = null, dash = null, pending = null;
   let shake = 0, animT = 0, scrubbing = false, moving = false, lastScrubSfx = 0, lastHitSfx = 0, lastTick = -1, saveT = 0, showPlan = false;
   let ghost = null, lockMsgT = 0, ctxCache = null, towerMemo = null;
+  // Modo escape (spec 004): el motor de puzles decide puertas, pasos y objetos. play.js solo mueve y dibuja.
+  let esc = null, escHooks = {};
+  let escAmb = null, escAmbT = 25; // sombra de La Tejedora: pasa cada 40–90 s
+  const escaping = () => Boolean(run && run.mode === 'escape' && esc);
 
   const room = () => BY_ID[run.roomId];
   const rstate = id => run.rooms[id || run.roomId];
@@ -94,7 +98,9 @@
   // Fracción limpia de una sala (una sala sin manchas cuenta como limpia: nada de NaN)
   const pct = rs => (rs.stains.length ? rs.cleaned / rs.stains.length : 1);
 
-  function newRun(mode = 'normal') {
+  function newRun(mode = 'normal', opts = {}) {
+    if (mode === 'escape') { newEscape(opts); return; }
+    esc = null;
     const meta = MD.meta;
     // El contrarreloj no es un bucle de la partida: no cuenta para "Bucle N" ni para las estadísticas
     if (mode === 'normal') meta.stats.loops++;
@@ -128,6 +134,91 @@
     MD.audio.music(SONGS[0]);
     MD.say(trial ? 'Contrarreloj: limpia la mansión entera lo más rápido posible.' : `Bucle ${run.loop}. Son las ${MD.clockText(duration)}.`);
   }
+
+  // ---- Modo escape: la mansión impecable, sin manchas, criaturas ni reloj de bucle ----
+  // opts.engine: motor de MD.makeEscape (o uno falso en las pruebas). No toca MD.meta.
+  function newEscape(opts) {
+    esc = opts.engine || null;
+    escHooks = opts.hooks || {};
+    fx = MD.effects(lv);
+    const st = esc && esc.state ? esc.state : {};
+    const startId = BY_ID[st.room] ? st.room : (MD.ESCAPE ? MD.ESCAPE.start.room : 'torre');
+    run = {
+      mode: 'escape', loop: 0, duration: 0, time: 86399, elapsed: 0, roomId: startId,
+      rooms: {}, earned: 0, counts: {}, cleaned: 0, roomsCleared: 0, newGears: 0, records: [], kills: 0, bitten: 0,
+      streak: 0, bestStreak: 0, lastClean: -9, floorOpen: {}, visited: new Set([startId]), firstClean: true,
+      completions: [], fever: 0, feverCount: 0, dashCd: 0, sealEarned: 0,
+      hitstop: 0, slowmo: 0, bossDead: true, won: false, splits: [], ghostLog: [], autoNote: null,
+    };
+    for (const r of ROOMS) run.rooms[r.id] = { stains: [], cleaned: 0, complete: true, counted: true, creatures: [], extra: 0, decor: [] };
+    const rm = BY_ID[startId];
+    const s = MD.ESCAPE && MD.ESCAPE.start.room === startId ? MD.ESCAPE.start : null;
+    const cx = s ? s.c * T + 8 : Math.floor(rm.w / 2) * T + 8, cy = s ? s.r * T + 12 : Math.floor(rm.h / 2) * T + 12;
+    player = { x: Number.isFinite(st.x) ? st.x : cx, y: Number.isFinite(st.y) ? st.y : cy, fx: 0, fy: 1, inv: 0, slow: 0, flash: 0 };
+    helpers = []; particles = []; floaters = []; timers = []; webs = []; dialogQueue = [];
+    banner = { text: rm.name.toUpperCase(), t: 2, small: true };
+    message = null; dialog = null; transition = null; dash = null; pending = null;
+    shake = 0; lastTick = -1; saveT = 0; lockMsgT = 0; scrubbing = false; moving = false; showPlan = false;
+    ctxCache = null; towerMemo = null; ghost = null;
+    g.resetStains();
+    MD.audio.tempo(1);
+    MD.audio.music(SONGS[rm.floor]);
+  }
+
+  // ---- Objetos del modo escape ----
+  const ESC_REACH = 20; // px desde el cuerpo del personaje hasta el centro de la celda del objeto
+  function escNearest() {
+    if (!esc || !esc.at) return null;
+    let best = null, bd = ESC_REACH;
+    for (const o of esc.at(run.roomId)) {
+      const d = Math.hypot(player.x - (o.c * T + 8), player.y - 6 - (o.r * T + 8));
+      if (d <= bd) { bd = d; best = o; }
+    }
+    return best;
+  }
+  let dialogQueue = [];
+  function showDialog(d) { if (dialog) dialogQueue.push(d); else dialog = d; }
+
+  // Acción junto a un objeto: el motor decide. Devuelve lo que pasó (o null si no hay nada cerca).
+  // Si es un candado o una secuencia, devuelve { open } y la escena abre su pantalla.
+  function interact() {
+    if (!escaping() || dialog || transition) return null;
+    const o = escNearest();
+    if (!o) return null;
+    const res = esc.interact(o.id);
+    if (res.open) return { ...res, obj: o };
+    afterEscape(o, res);
+    return { ...res, obj: o };
+  }
+
+  // Tras interactuar o responder un candado: texto, objetos ganados, memorias y guardado
+  function afterEscape(o, res) {
+    const D = MD.ESCAPE;
+    if (res.say) {
+      showDialog({ title: (o.name || '').toUpperCase(), text: res.say });
+      MD.say(res.say);
+    }
+    for (const id of res.gained || []) {
+      floaters.push({ x: player.x, y: player.y - 24, text: `+ ${D.items[id].name.toUpperCase()}`, color: P.gold3, t: 1.6 });
+      MD.audio.sfx('gear');
+    }
+    if (res.wrong) MD.audio.sfx('deny');
+    if (res.used && o.gives && (o.gives.flags || []).includes('reloj')) MD.audio.sfx('clockStart');
+    if (res.memory) {
+      const m = D.memories[res.memory];
+      showDialog({ title: `MEMORIA DE SEDA · ${m.title.toUpperCase()}`, text: m.text, note: true });
+      MD.audio.sfx('paper');
+    }
+    if (res.done) {
+      timers.push({ t: 0.2, fn: () => { if (escHooks.onDone) escHooks.onDone(); } });
+    }
+    if (res.gained || res.memory || res.used || res.ok || res.done) saveProgress();
+  }
+
+  // Hilo de una puerta en modo escape (null = se puede pasar)
+  const escThread = (rm, door) => (esc && esc.thread ? esc.thread(rm.id, door.to) : null);
+  // Escaleras y montaplatos en modo escape: kind 'up' | 'down' | 'lift'
+  const escPassage = (rm, kind) => (esc && esc.passage ? esc.passage(rm.id, kind) : { open: true });
 
   // Trampas: las primeras ratas de los pisos 2 y 3 mueren en su madriguera al empezar el bucle
   function placeTraps() {
@@ -163,6 +254,7 @@
   }
 
   function doorOpen(rm, door) {
+    if (run.mode === 'escape') return !escThread(rm, door);
     if (doorLocked(rm, door)) return false;
     return rstate(rm.id).complete || rstate(door.to).complete;
   }
@@ -172,6 +264,11 @@
     const ch = rm.map[r][c];
     if (ch === '.' || ch === 'a') return false;
     if (ch >= '1' && ch <= '9') return !doorOpen(rm, rm.doors[ch]);
+    if (run.mode === 'escape') {
+      if (ch === 'E') return !escPassage(rm, 'up').open;
+      if (ch === 'U') return !escPassage(rm, 'down').open;
+      if (ch === 'M') return !(rm.lift && escPassage(rm, 'lift').open);
+    }
     if (ch === 'E') return !run.floorOpen[rm.floor];
     if (ch === 'U') return false;
     if (ch === 'M') return !lv('llave');
@@ -373,7 +470,7 @@
     const targetId = up ? rm.stairsUp : rm.stairsDown;
     const target = BY_ID[targetId];
     const arrival = up ? target.downArrival : target.upArrival;
-    if (up && !meta.stairsFound.includes(rm.floor)) {
+    if (up && run.mode !== 'escape' && !meta.stairsFound.includes(rm.floor)) {
       meta.stairsFound.push(rm.floor);
       MD.state.save();
       MD.audio.sfx('gear');
@@ -615,7 +712,7 @@
     particles = [];
     floaters = [];
     webs = [];
-    if (rm.floor > MD.meta.maxFloor) { MD.meta.maxFloor = rm.floor; MD.state.save(); }
+    if (run.mode !== 'escape' && rm.floor > MD.meta.maxFloor) { MD.meta.maxFloor = rm.floor; MD.state.save(); }
     if (rm.floor !== prevFloor) {
       banner = { text: MD.FLOOR_NAMES[rm.floor].toUpperCase(), t: 2 };
       showPlan = false;
@@ -623,8 +720,10 @@
       banner = { text: rm.name.toUpperCase(), t: 1.4, small: true };
     }
     run.visited.add(id);
+    run.arrivedAt = animT;
     updateMusic();
-    MD.say(`${rm.name}. ${Math.floor(pct(rstate()) * 100)} por ciento limpio.`);
+    MD.say(run.mode === 'escape' ? rm.name : `${rm.name}. ${Math.floor(pct(rstate()) * 100)} por ciento limpio.`);
+    if (run.mode === 'escape' && escHooks.onRoom) escHooks.onRoom(id);
   }
 
   function updateMusic() {
@@ -680,7 +779,7 @@
   }
 
   function togglePlan() {
-    if (!lv('plano')) {
+    if (run && run.mode !== 'escape' && !lv('plano')) {
       message = { text: MD.meta.floorsDone.includes(0) ? 'EL PLANO DE LA MANSIÓN ESTÁ EN LA TIENDA (MOVILIDAD)' : 'TODAVÍA NO TIENES EL PLANO DE LA MANSIÓN', t: 2.5 };
       return;
     }
@@ -690,6 +789,7 @@
 
   // ---- Actualización ----
   function update(rawDt) {
+    if (run.mode === 'escape') { updateEscape(rawDt); return; }
     animT += rawDt;
     if (dialog) return; // leer una nota detiene el reloj
     if (run.hitstop > 0) { run.hitstop -= rawDt; return; }
@@ -739,6 +839,85 @@
     if ((saveT += dt) > 2) { saveT = 0; saveProgress(); }
   }
 
+  // ---- Modo escape: sin bucle, sin medianoche, sin fregar. El tiempo lo lleva el motor ----
+  function updateEscape(rawDt) {
+    animT += rawDt;
+    const dt = Math.min(rawDt, 0.1);
+    if (esc && esc.tick) esc.tick(dt); // leer también cuenta: es parte de resolver
+    if (esc && esc.flag && esc.flag('reloj')) run.time -= dt; // el gran reloj vuelve a andar
+    if ((escAmbT -= dt) <= 0) {
+      escAmbT = 40 + Math.random() * 50;
+      escAmb = { t: 0, dur: 3, y: (2.2 + Math.random() * 1.2) * T, dir: Math.random() < 0.5 ? 1 : -1, w: room().w * T };
+      MD.audio.sfx('scratch');
+    }
+    if (escAmb && (escAmb.t += dt) > escAmb.dur) escAmb = null;
+    if (dialog) return;
+    if (transition) updateTransition(dt);
+    else controlEscape(dt);
+    for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 90 * dt; p.life -= dt; }
+    particles = particles.filter(p => p.life > 0);
+    for (const f of floaters) { f.y -= 14 * dt; f.t -= dt; }
+    floaters = floaters.filter(f => f.t > 0);
+    for (const tm of timers) { tm.t -= rawDt; if (tm.t <= 0) tm.fn(); }
+    timers = timers.filter(tm => tm.t > 0);
+    if (banner && (banner.t -= dt) <= 0) banner = null;
+    if (message && (message.t -= dt) <= 0) message = null;
+    lockMsgT = Math.max(0, lockMsgT - dt);
+    shake = Math.max(0, shake - dt);
+    if ((saveT += dt) > 2) { saveT = 0; saveProgress(); }
+  }
+
+  // Aviso de lo que bloquea (puerta cosida, escalera, montaplatos), como mucho cada 2,5 s
+  function blockedSay(text) {
+    if (!text || lockMsgT > 0) return;
+    lockMsgT = 2.5;
+    message = { text, t: 3 };
+    MD.say(text);
+  }
+
+  function controlEscape(dt) {
+    const rm = room();
+    const ax = MD.input.axis();
+    const len = Math.hypot(ax.x, ax.y);
+    moving = len > 0;
+    scrubbing = false;
+    if (moving) {
+      const ux = ax.x / len, uy = ax.y / len;
+      const dist = 62 * 1.35 * Math.min(1, len) * dt;
+      if (ux) moveBy(rm, ux * dist, 0, Math.abs(uy) < 0.2);
+      if (uy) moveBy(rm, 0, uy * dist, Math.abs(ux) < 0.2);
+      player.fx = ux;
+      player.fy = uy;
+    }
+    const c = Math.floor(player.x / T), r = Math.floor((player.y - 3) / T);
+    const ch = rm.map[r] && rm.map[r][c];
+    if (ch >= '1' && ch <= '9' && doorOpen(rm, rm.doors[ch])) { startTransition(rm.doors[ch]); return; }
+    // Recién llegado por una escalera o el montaplatos: medio segundo antes de poder volver (tecla aún pulsada)
+    const settled = animT - (run.arrivedAt || -9) > 0.5;
+    if (settled && ch === 'E' && rm.stairsUp && escPassage(rm, 'up').open) { takeStairs(rm, true); return; }
+    if (settled && ch === 'U' && rm.stairsDown && escPassage(rm, 'down').open) { takeStairs(rm, false); return; }
+    if (settled && ch === 'M' && rm.lift && escPassage(rm, 'lift').open) { takeLift(rm); return; }
+    if (!moving) return;
+    // Empujar contra una puerta cosida la corta (si llevas con qué) o dice qué hace falta
+    const row = rm.map[Math.floor((player.y - 3 + player.fy * 10) / T)];
+    const ahead = row && row[Math.floor((player.x + player.fx * 8) / T)];
+    if (ahead >= '1' && ahead <= '9' && esc && escThread(rm, rm.doors[ahead])) {
+      const res = esc.door(rm.id, rm.doors[ahead].to);
+      if (res.cut) {
+        lockMsgT = 0;
+        message = { text: res.say || 'CORTAS EL HILO', t: 2.5 };
+        MD.say(message.text);
+        MD.audio.sfx('web');
+        for (let i = 0; i < 10; i++) particles.push({ x: player.x + player.fx * 10, y: player.y - 8, vx: (Math.random() - 0.5) * 40, vy: -Math.random() * 30, life: 0.5, color: P.paper });
+        saveProgress();
+      } else blockedSay(res.say);
+    } else if (ahead === 'U' || ahead === 'E' || ahead === 'M') {
+      const kind = ahead === 'U' ? 'down' : ahead === 'E' ? 'up' : 'lift';
+      const res = escPassage(rm, kind);
+      if (!res.open) blockedSay(res.say);
+    }
+  }
+
   function control(dt) {
     const rm = room(), rs = rstate();
     const ax = MD.input.axis();
@@ -779,7 +958,7 @@
       lockMsgT = 3;
       message = { text: MD.meta.clockLevel < MD.CLOCK.length - 1 ? MD.TOWER_TEXT.clock : MD.TOWER_TEXT.attic, t: 3 };
     }
-    const note = run.mode === 'trial' ? null : rm.note || (rm.noteAfterBoss && run.bossDead ? rm.noteAfterBoss : null);
+    const note = run.mode !== 'normal' ? null : rm.note || (rm.noteAfterBoss && run.bossDead ? rm.noteAfterBoss : null);
     if (note && !MD.meta.lore.includes(note.id)) {
       const nx = note.c * T + 8, ny = note.r * T + 10;
       if (Math.hypot(player.x - nx, player.y - ny) < 11) {
@@ -878,6 +1057,7 @@
     const open = !!run.floorOpen[rm.floor], found = meta.stairsFound.includes(rm.floor);
     rm.map[1].split('').forEach((ch, col) => {
       if (ch === 'R') g.drawGrandClock(c, col * T + ox, T + oy, 86400 - run.time, t);
+      if (ch === 'R' && escaping() && !esc.flag('reloj') && g.drawStoppedHand) g.drawStoppedHand(c, col * T + ox, T + oy);
       if (ch === 'E' && !rm.mirror) g.drawShelfSecret(c, col * T + ox, T + oy, open, t, found);
     });
     if (rm.mirror && rm.secret) g.drawMirror(c, rm.secret.c * T + ox, T + oy, open, t);
@@ -896,9 +1076,10 @@
     if (boss && boss.hidden) {
       for (const s of rs.stains) if (s.anchor && s.remaining > 0) g.line(c, Math.round(s.x + ox), Math.round(s.y + oy), Math.round(boss.x + ox), Math.round(boss.y - 8 + oy), Math.floor(t * 6) % 2 ? P.paper : P.ash);
     }
-    const note = run.mode === 'trial' ? null : rm.note || (rm.noteAfterBoss && run.bossDead ? rm.noteAfterBoss : null);
+    const note = run.mode !== 'normal' ? null : rm.note || (rm.noteAfterBoss && run.bossDead ? rm.noteAfterBoss : null);
     if (note && !meta.lore.includes(note.id)) g.drawNote(c, note.c * T + 8 + ox, note.r * T + 8 + oy, t);
     for (const d of rs.decor) if (d.kind === 'trap') g.drawTrap(c, d.x + ox, d.y + oy, true);
+    if (escaping()) drawEscapeWorld(c, rm, ox, oy, t, frozen);
 
     // Corriente de aire hacia la escalera la primera vez
     if (open && rm.secret && !found) {
@@ -939,8 +1120,10 @@
 
     // Luz: cuarto oscuro en rojo y ático a oscuras (farol + velas)
     if (rm.redLight) g.dither(c, 0, MD.HUD, MD.W, MD.VIEW_H, 0.3, P.wine1);
-    if (rm.floor === 2 && fx.light < 99) {
-      const lights = [{ x: player.x + ox, y: player.y - 8 + oy, r: fx.light * T }];
+    // En La última hebra el farol siempre alumbra al menos 6 casillas: hay que poder ver lo que se busca
+    const lightR = run.mode === 'escape' ? Math.max(fx.light, 6) : fx.light;
+    if (rm.floor === 2 && lightR < 99) {
+      const lights = [{ x: player.x + ox, y: player.y - 8 + oy, r: lightR * T }];
       for (const s of bg.talls) if (s.type === 'L') lights.push({ x: s.x + 8 + ox, y: s.y + oy, r: 40 });
       for (const k of rm.downCells.slice(0, 1)) lights.push({ x: ox + 8, y: k.r * T + 16 + oy, r: 20 });
       g.darkness(c, lights, MD.HUD, MD.VIEW_H);
@@ -985,7 +1168,9 @@
     }
 
     let hint = null;
+    const near = escaping() && !frozen && !dialog ? escNearest() : null;
     if (message) hint = message.text;
+    else if (escaping()) hint = near ? `ESPACIO: ${(near.name || '').toUpperCase()}` : null;
     else if (meta.stats.loops === 1 && !run.firstClean) hint = 'MANTÉN ESPACIO (O A) PARA FREGAR';
     else if (meta.stats.loops === 1 && run.roomId === 'vestibulo' && !rs.complete) hint = 'LIMPIA EL 100 % PARA ABRIR LAS PUERTAS';
     else if (rm.floor >= 1 && alive(rm.id) && !meta.stats.firstFight) hint = 'FRIEGA A LOS BICHOS PARA ECHARLOS: CADA MORDISCO TE QUITA SEGUNDOS';
@@ -1048,7 +1233,67 @@
     font.draw(c, MD.FLOOR_NAMES[floor], x + 2, y + h - 8, P.mauve);
   }
 
+  // ---- Modo escape: objetos, hilos y HUD ----
+  function drawEscapeWorld(c, rm, ox, oy, t, frozen) {
+    const flashOn = MD.meta.settings.shake !== false;
+    for (const o of esc.at(rm.id)) {
+      const x = o.c * T + 8 + ox, y = o.r * T + 8 + oy;
+      if (o.id === 'capullo' && g.drawCocoon) g.drawCocoon(c, x, y + 6, t, true);
+      if (o.kind === 'take' && g.drawEscapeItem) { g.drawEscapeItem(c, o, x, y, t); continue; }
+      if (esc.solved(o.id)) continue;
+      // Destello: cuatro puntos que giran (sin destellos, un punto fijo)
+      if (flashOn && !frozen) {
+        const a = t * 2.4 + o.c;
+        for (let k = 0; k < 4; k++) {
+          const ang = a + (k * Math.PI) / 2;
+          g.R(c, Math.round(x + Math.cos(ang) * 6), Math.round(y + Math.sin(ang) * 4), 1, 1, k % 2 ? P.gold3 : P.paper);
+        }
+      } else g.R(c, x, y, 2, 2, P.gold2);
+    }
+    // Hilos sobre las puertas cosidas
+    for (const d of Object.values(rm.doors)) {
+      const th = escThread(rm, d);
+      if (th && g.drawThread) g.drawThread(c, d, rm, ox, oy, th, t);
+    }
+    // La sombra de La Tejedora cruza la pared del fondo (sin destellos, solo se oye)
+    if (escAmb && flashOn && g.drawSpiderShadow) {
+      const k = escAmb.t / escAmb.dur;
+      const x = escAmb.dir > 0 ? -10 + (escAmb.w + 20) * k : escAmb.w + 10 - (escAmb.w + 20) * k;
+      g.drawSpiderShadow(c, x + ox, escAmb.y + oy, t);
+    }
+    // Hilo de plata en la puerta principal hasta la despedida
+    if (rm.id === 'vestibulo' && !esc.flag('despedida')) {
+      for (let k = 0; k < 4; k++) g.line(c, 9 * T + ox + 2, 9 * T + oy + 3 + k * 3, 11 * T + ox - 2, 9 * T + oy + 1 + ((k * 5) % 11), k % 2 ? P.paper : P.bone);
+    }
+  }
+
+  function renderEscapeHud(c, rm) {
+    g.R(c, 0, 0, MD.W, MD.HUD, P.ink);
+    g.R(c, 0, MD.HUD - 1, MD.W, 1, P.dusk);
+    const s = esc.state;
+    const e = Math.floor(s.t);
+    const clock = `${Math.floor(e / 3600)}:${String(Math.floor(e / 60) % 60).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`;
+    font.draw(c, clock, 4, 4, P.clean, { scale: 2, shadow: P.ink });
+    const hints = esc.hintsUsed ? esc.hintsUsed() : 0;
+    if (hints) font.draw(c, `+${hints * 2} MIN`, 104, 11, P.wine4);
+    let name = rm.name;
+    if (name.length > 17) name = name.replace('Cuarto de los ', '').replace('Cuarto de las ', '').replace('Cuarto del ', '').replace('Cuarto de ', '').replace(' de retratos', '').replace('Sala de ', '');
+    font.draw(c, name.slice(0, 17), 104, 3, P.bone);
+    // Mochila: 8 huecos arriba a la derecha (el elegido, recuadrado en dorado)
+    const items = s.items;
+    for (let i = 0; i < MD.ESCAPE_LIMITS.MAX_ITEMS; i++) {
+      const x = 212 + i * 13, y = 2;
+      g.R(c, x, y, 12, 12, P.shadow);
+      const id = items[i];
+      if (!id) continue;
+      if (g.drawItemIcon) g.drawItemIcon(c, id, x + 2, y + 2);
+      else font.draw(c, MD.ESCAPE.items[id].name[0].toUpperCase(), x + 3, y + 3, P.gold3);
+      if (s.held === id) { g.R(c, x, y, 12, 1, P.gold2); g.R(c, x, y + 11, 12, 1, P.gold2); g.R(c, x, y, 1, 12, P.gold2); g.R(c, x + 11, y, 1, 12, P.gold2); }
+    }
+  }
+
   function renderHud(c, rm, rs, left) {
+    if (escaping()) { renderEscapeHud(c, rm); return; }
     const meta = MD.meta;
     g.R(c, 0, 0, MD.W, MD.HUD, P.ink);
     g.R(c, 0, MD.HUD - 1, MD.W, 1, P.dusk);
@@ -1103,6 +1348,11 @@
   }
 
   function saveProgress() {
+    if (run && run.mode === 'escape') {
+      if (esc && esc.setPos) esc.setPos(run.roomId, player.x, player.y);
+      if (escHooks.onSave) escHooks.onSave();
+      return;
+    }
     if (run && run.mode === 'normal' && MD.meta.inRun) MD.meta.runSnap = snapshot();
     MD.state.save();
   }
@@ -1170,7 +1420,13 @@
     won: () => Boolean(run && run.won),
     autoNote: () => (run ? run.autoNote : null),
     hasDialog: () => Boolean(dialog),
-    closeDialog: () => { dialog = null; MD.audio.sfx('select'); },
+    closeDialog: () => { dialog = dialogQueue.shift() || null; MD.audio.sfx('select'); },
+    // Modo escape (spec 004)
+    interact,
+    escapeResult: (o, res) => afterEscape(o, res),
+    escape: () => (escaping() ? esc : null),
+    escNearest: () => (escaping() ? escNearest() : null),
+    showDialog,
     floor: () => (run ? room().floor : 0),
     mode: () => (run ? run.mode : 'normal'),
     rooms: ROOMS,

@@ -4,7 +4,7 @@ Juego incremental en JavaScript puro + canvas 320×180. Sin framework ni compila
 
 ## Cómo hacer una tarea
 
-1. Abre `specs/001-guardado/tasks.md` (o `003-robots`, `002-online`) y toma la **primera casilla sin marcar**.
+1. Abre `specs/001-guardado/tasks.md` (o `003-robots`, `004-scaperoom`, `002-online`) y toma la **primera casilla sin marcar**.
 2. Lee solo el fichero de esa tarea y lo que ponga en **Lee**. De los planes, solo las secciones citadas (`grep -n "^## "` y lee ese tramo).
 3. Escribe primero las pruebas indicadas y mira cómo fallan. Después, el código mínimo.
 4. Ejecuta **Verifica** de la tarea y `npm test`. No digas que funciona sin haberlo ejecutado.
@@ -21,7 +21,7 @@ Una tarea = una conversación. Si se necesita un paso humano, para y di: «Haz e
 
 ## Reglas
 
-- **Git:** rama `feature/001-guardado`, `feature/003-robots` o `feature/002-online`. **Nunca** commit ni push directo a `main`: Render lo publica solo.
+- **Git:** rama `feature/001-guardado`, `feature/003-robots`, `feature/004-scaperoom` o `feature/002-online`. **Nunca** commit ni push directo a `main`: Render lo publica solo.
 - **Un solo Supabase, el de producción.** Las pruebas de nube usan únicamente cuentas `zz_` + 8 caracteres aleatorios y borran solo los id que crearon. Prohibido vaciar tablas, borrar por patrón o abrir `.env*`.
 - **Secretos:** nunca en el repo, en el chat ni en logs. `src/config.js` solo lleva datos públicos.
 - **0 €:** nada de servicios de pago, tarjetas ni pings para mantener despierto el servidor.
@@ -44,6 +44,7 @@ Una tarea = una conversación. Si se necesita un paso humano, para y di: «Haz e
 | `src/input.js` | Teclado, táctil, mando | `axis`, `held`, `drain` |
 | `src/gfx.js` / `font.js` / `audio.js` | Dibujo / fuente / sonido | `drawHero`, `stainLayer`, `sfx` |
 | `src/main.js` | Bucle a 60 Hz y pantalla de error | `frame`, `crash` |
+| `src/escape*.js`, `scenes-escape.js` | «La última hebra» (spec 004): datos, motor y pantallas | `MD.ESCAPE`, `MD.makeEscape`, `newEscape`, `tools/check-escape.js` |
 | `tools/` | Validadores y simulador | — |
 
 `MD.meta` = lo que sobrevive. `run` (en `play.js`) = el bucle; se regenera y **no** se guarda.

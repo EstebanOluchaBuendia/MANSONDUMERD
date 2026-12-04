@@ -1103,8 +1103,83 @@
     }
   }
 
+  // ---- La última hebra (spec 004): iconos 8×8, hilos en las puertas, capullo y sombra de La Tejedora ----
+  const ICON_ROWS = {
+    doblon: [['..####..', '.#$$$$#.', '#$%$$$$#', '#$%$#$$#', '#$$$#$$#', '#$$$$$$#', '.#$$$$#.', '..####..'], { '#': P.gold0, $: P.gold2, '%': P.gold3 }],
+    aguja: [['.......%', '......%.', '.....%..', '....%...', '...%....', '..%.....', '.%%.....', '%.%.....'], { '%': P.paper }],
+    alpiste: [['..#..#..', '...##...', '..#$$#..', '.#$$$$#.', '#$o$$o$#', '#$$o$$$#', '#$$$$$$#', '.######.'], { '#': P.wood1, $: P.wood4, o: P.gold1 }],
+    llave_mayordomo: [['........', '.##.....', '#..#....', '#..#####', '.##..#.#', '........', '........', '........'], { '#': P.gold2 }],
+    llave_paso: [['.######.', '.#$##$#.', '...##...', '...##...', '...##...', '...##...', '..####..', '..#..#..'], { '#': P.gold1, $: P.gold3 }],
+    placa: [['########', '#bbbbbb#', '#bbBbbb#', '#bBBBbb#', '#bbBbbb#', '#bbbbbb#', '#bbbbbb#', '########'], { '#': P.ash, b: P.blue0, B: P.blue1 }],
+    foto: [['########', '#pppppp#', '#ppkkpp#', '#ppkkpp#', '#pkkkkp#', '#pkkkkp#', '#pppppp#', '########'], { '#': P.wood4, p: P.paper, k: P.stone }],
+    fragmento: [['...#....', '..#b#...', '..#bb#..', '.#bbbb#.', '.#bwbb#.', '#bbwbbb#', '.#bbbb#.', '..####..'], { '#': P.blue2, b: P.blue3, w: P.paper }],
+    tijeras: [['%.....%.', '.%...%..', '..%.%...', '...%....', '..%.%...', '.##.##..', '#..#..#.', '.##.##..'], { '%': P.paper, '#': P.ash }],
+    llave_servicio: [['........', '.##.....', '#..#....', '#..#####', '.##..#.#', '.....#..', '........', '........'], { '#': P.ash }],
+    manivela: [['......##', '......##', '......#.', '......#.', '......#.', '#######.', '#.......', '##......'], { '#': P.ash }],
+    partitura: [['########', '#pppppp#', '#------#', '#pp●ppp#', '#------#', '#pppp●p#', '#------#', '########'], { '#': P.bone, p: P.paper, '-': P.stone, '●': P.ink }],
+    llave_cuerda: [['..##....', '.#..#...', '.#..#...', '..##....', '...#....', '...###..', '...#....', '...##...'], { '#': P.gold2 }],
+    pendulo: [['...#....', '...#....', '...#....', '...#....', '..###...', '.#$$$#..', '.#$%$#..', '..###...'], { '#': P.gold1, $: P.gold2, '%': P.gold3 }],
+  };
+  let ICONS = null;
+  function drawItemIcon(c, id, x, y) {
+    if (!ICONS) ICONS = Object.fromEntries(Object.entries(ICON_ROWS).map(([k, [rows, pal]]) => [k, fromMap(rows, pal)]));
+    if (ICONS[id]) c.drawImage(ICONS[id], Math.round(x), Math.round(y));
+  }
+  // Objeto en el suelo (para coger): su icono flotando un poco, con brillo
+  function drawEscapeItem(c, o, x, y, t) {
+    const id = (o.gives && o.gives.items && o.gives.items[0]) || null;
+    const bob = Math.round(Math.sin(t * 3 + o.c) * 1.5);
+    R(c, x - 4, y + 4, 8, 2, P.shadow);
+    if (id) drawItemIcon(c, id, x - 4, y - 5 + bob);
+    if (Math.floor(t * 3 + o.r) % 3 === 0) R(c, x + 4, y - 6 + bob, 1, 1, P.gold3);
+  }
+  // Hilos sobre una puerta cosida: 'fina' gris en aspa, 'nudo' gruesa con un nudo en medio, 'llave' una cerradura
+  function drawThread(c, door, room, ox, oy, thread, t) {
+    const cs = door.cells;
+    const minC = Math.min(...cs.map(k => k.c)), minR = Math.min(...cs.map(k => k.r));
+    const n = cs.length;
+    let x, y, w, h;
+    if (door.dir === 'N') { x = minC * T + ox; y = T + oy - 10; w = n * T; h = 26; }
+    else if (door.dir === 'S') { x = minC * T + ox; y = (room.h - 1) * T + oy; w = n * T; h = 10; }
+    else { x = (door.dir === 'W' ? 0 : room.w - 1) * T + ox + 2; y = minR * T + oy; w = 12; h = n * T; }
+    if (thread === 'llave') {
+      R(c, x + w / 2 - 3, y + h / 2 - 2, 6, 5, P.gold1);
+      R(c, x + w / 2 - 1, y + h / 2, 2, 2, P.ink);
+      return;
+    }
+    const col = thread === 'nudo' ? P.bone : P.ash;
+    const sway = Math.floor(t * 2) % 2;
+    for (let k = 0; k < 4; k++) {
+      line(c, x + 1, y + 1 + k * (h / 4), x + w - 2, y + h - 2 - k * (h / 4) + sway, k % 2 ? P.paper : col);
+    }
+    if (thread === 'nudo') {
+      R(c, x + w / 2 - 3, y + h / 2 - 3, 6, 6, P.bone);
+      R(c, x + w / 2 - 2, y + h / 2 - 2, 4, 4, P.paper);
+      line(c, x + w / 2 - 3, y + h / 2, x + w / 2 + 2, y + h / 2, P.ash);
+    }
+  }
+  // Capullo de seda donde despiertas (centro en x, y)
+  function drawCocoon(c, x, y, t, open) {
+    x = Math.round(x); y = Math.round(y);
+    R(c, x - 6, y - 3, 12, 6, P.shadow);
+    for (let k = 0; k < 7; k++) R(c, x - 5 + (k % 2), y - 14 + k * 2, 10 - (k % 2) * 2, 2, k % 2 ? P.bone : P.paper);
+    if (open) { R(c, x - 2, y - 13, 4, 9, P.ink); }
+    line(c, x, y - 14, x + 2, y - 30 + Math.round(Math.sin(t) * 2), P.ash);
+  }
+  // Sombra de La Tejedora cruzando la pared del fondo (ambiente; nunca tapa un texto)
+  function drawSpiderShadow(c, x, y, t) {
+    x = Math.round(x); y = Math.round(y);
+    dither(c, x - 6, y - 4, 12, 8, 0.75, P.ink);
+    const step = Math.floor(t * 10) % 2;
+    for (let k = -1; k <= 1; k += 2) for (let i = 0; i < 4; i++) {
+      const lx = x + k * (6 + i * 2), ly = y - 3 + i * 2 + (i % 2 === step ? 1 : -1);
+      line(c, x + k * 3, y - 2 + i, lx, ly, P.ink);
+    }
+  }
+
   MD.gfx = {
     canvas, ctx, R, line, dither, box,
+    drawItemIcon, drawEscapeItem, drawThread, drawCocoon, drawSpiderShadow,
     drawHero, drawRobot, drawMini, drawNote, drawMosaic, drawArrow, drawAnselmo, drawDoor, drawGrandClock, drawShelfSecret,
     drawStairsDown, drawMirror, drawLift, drawCreature, drawCat, drawTrap, drawWeb, drawGhost, drawHeroFlash, darkness,
     tallSprite, roomBg, stainLayer, markStains, resetStains, stainSprite, clearStainCache, titleBg,

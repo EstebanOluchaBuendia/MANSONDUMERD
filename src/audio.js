@@ -124,6 +124,11 @@
     web: t => { noise(t, 0.12, 0.05, { type: 'highpass', freq: 3000 }); tone('p12', 900, t, 0.1, 0.03, { slide: 600 }); },
     fanfare: t => [440, 554, 659, 880, 1109, 1319].forEach((f2, i) => tone('p50', f2, t + i * 0.12, 0.5, 0.06, { hold: 0.5 })),
     thunder: t => noise(t, 1.8, 0.2, { type: 'lowpass', freq: 300, rate: 0.3 }),
+    // La última hebra (spec 004)
+    note: (t, i = 0) => { const m = [60, 62, 64, 65, 67, 69, 71][i % 7]; tone('tri', midi(m), t, 0.5, 0.12); tone('p25', midi(m + 12), t, 0.25, 0.03); },
+    unlock: t => { noise(t, 0.06, 0.06, { freq: 3000, q: 3 }); tone('p25', 784, t + 0.05, 0.08, 0.05); tone('p25', 1175, t + 0.12, 0.1, 0.05); },
+    scratch: t => { for (let k = 0; k < 4; k++) noise(t + k * 0.08, 0.05, 0.03, { freq: 2400 + k * 350, q: 3 }); },
+    clockStart: t => { tone('tri', 196, t, 1.4, 0.15); tone('p50', 392, t, 0.7, 0.04); [0.6, 1.1, 1.6, 2.1].forEach(d => noise(t + d, 0.03, 0.09, { freq: 5000, q: 4 })); },
   };
 
   function sfx(name, ...args) {
