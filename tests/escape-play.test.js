@@ -211,3 +211,85 @@ test('el montaplatos sin manivela o sin llave dice qué falta', () => {
   assert.equal(E.passage('galeria', 'down').open, false);
   assert.equal(E.passage('biblioteca', 'up').open, false);
 });
+
+// ---- E08 · Acto III y final ----
+function toVestibule(game) {
+  const { MD } = game;
+  hundred(game);
+  MD.escapeScenes.start(false);
+  MD.sceneKit.go('play');
+  const E = MD.play.escape();
+  MD.play.debug().warp('vestibulo');
+  return E;
+}
+function useAt(game, c, r) {
+  const { MD } = game;
+  const dbg = MD.play.debug();
+  at(dbg, c, r);
+  const res = MD.play.interact();
+  return res;
+}
+
+test('salir antes de tiempo dice qué falta: primero el reloj, luego la despedida', () => {
+  const game = createGame({ scenes: true });
+  const { MD } = game;
+  const E = toVestibule(game);
+  let r = useAt(game, 9, 8);
+  assert.equal(r.obj.id, 'puerta');
+  assert.match(r.say, /tiempo sigue parado/);
+  MD.play.closeDialog();
+  E.state.flags.add('reloj');
+  r = useAt(game, 9, 8);
+  assert.match(r.say, /nadie se ha despedido/);
+  assert.equal(E.state.done, false);
+});
+
+test('con péndulo, cuerda y doblón se sale; solo cambia meta.escape y meta.escapeRun', () => {
+  const game = createGame({ scenes: true });
+  const { MD } = game;
+  const E = toVestibule(game);
+  const keep = () => { const m = JSON.parse(JSON.stringify(MD.meta)); delete m.escape; delete m.escapeRun; delete m.stats.playTime; delete m.rev; return JSON.stringify(m); };
+  const before = keep();
+  for (const id of ['pendulo', 'llave_cuerda']) { E.state.items.push(id); E.state.flags.add(`item:${id}`); }
+  E.state.memories.add('m1');
+  E.tick(600);
+  assert.equal(useAt(game, 7, 2).obj.id, 'gran_reloj');
+  MD.play.closeDialog();
+  assert.equal(E.flag('reloj'), true);
+  assert.equal(useAt(game, 13, 2).obj.id, 'retrato_leonor');
+  MD.play.closeDialog();
+  assert.equal(E.flag('despedida'), true);
+  assert.equal(E.has('doblon'), false);
+  const r = useAt(game, 9, 8);
+  assert.equal(r.done, true);
+  MD.play.closeDialog();
+  game.tick(30);
+  assert.equal(MD.scenes.current(), 'escEnd');
+  const esc = MD.meta.escape;
+  assert.equal(esc.done, true);
+  assert.equal(esc.runs, 1);
+  assert.ok(esc.best >= 600);
+  assert.deepEqual(JSON.parse(JSON.stringify(esc.memories)), ['m1']);
+  assert.equal(MD.meta.escapeRun, null);
+  assert.equal(keep(), before, 'el resto de la partida no cambia');
+  assert.equal(MD.sceneKit.SC.escEnd.cards.length, MD.ESCAPE.text.ending.length, 'sin las 6 memorias no hay frase de Leonor');
+});
+
+test('con las 6 memorias el final añade la frase de Leonor; y una marca peor no pisa la mejor', () => {
+  const game = createGame({ scenes: true });
+  const { MD } = game;
+  const E = toVestibule(game);
+  MD.meta.escape.best = 100;
+  for (const m of Object.keys(MD.ESCAPE.memories)) E.state.memories.add(m);
+  for (const f of ['reloj', 'despedida']) E.state.flags.add(f);
+  E.tick(300);
+  useAt(game, 9, 8);
+  MD.play.closeDialog();
+  game.tick(30);
+  const end = MD.sceneKit.SC.escEnd;
+  assert.equal(end.cards[end.cards.length - 1], MD.ESCAPE.text.endingAll);
+  assert.equal(MD.meta.escape.best, 100);
+  assert.equal(end.s.record, false);
+  for (let i = 0; i < 20 && MD.scenes.current() !== 'title'; i++) MD.scenes.handle([{ type: 'key', action: 'action' }]);
+  assert.equal(MD.scenes.current(), 'title');
+});
