@@ -87,6 +87,7 @@
   let ghost = null, lockMsgT = 0, ctxCache = null, towerMemo = null;
   // Modo escape (spec 004): el motor de puzles decide puertas, pasos y objetos. play.js solo mueve y dibuja.
   let esc = null, escHooks = {};
+  let escAmb = null, escAmbT = 25; // sombra de La Tejedora: pasa cada 40–90 s
   const escaping = () => Boolean(run && run.mode === 'escape' && esc);
 
   const room = () => BY_ID[run.roomId];
@@ -202,6 +203,7 @@
       MD.audio.sfx('gear');
     }
     if (res.wrong) MD.audio.sfx('deny');
+    if (res.used && o.gives && (o.gives.flags || []).includes('reloj')) MD.audio.sfx('clockStart');
     if (res.memory) {
       const m = D.memories[res.memory];
       showDialog({ title: `MEMORIA DE SEDA · ${m.title.toUpperCase()}`, text: m.text, note: true });
@@ -843,6 +845,12 @@
     const dt = Math.min(rawDt, 0.1);
     if (esc && esc.tick) esc.tick(dt); // leer también cuenta: es parte de resolver
     if (esc && esc.flag && esc.flag('reloj')) run.time -= dt; // el gran reloj vuelve a andar
+    if ((escAmbT -= dt) <= 0) {
+      escAmbT = 40 + Math.random() * 50;
+      escAmb = { t: 0, dur: 3, y: (2.2 + Math.random() * 1.2) * T, dir: Math.random() < 0.5 ? 1 : -1, w: room().w * T };
+      MD.audio.sfx('scratch');
+    }
+    if (escAmb && (escAmb.t += dt) > escAmb.dur) escAmb = null;
     if (dialog) return;
     if (transition) updateTransition(dt);
     else controlEscape(dt);
@@ -1230,6 +1238,7 @@
     const flashOn = MD.meta.settings.shake !== false;
     for (const o of esc.at(rm.id)) {
       const x = o.c * T + 8 + ox, y = o.r * T + 8 + oy;
+      if (o.id === 'capullo' && g.drawCocoon) g.drawCocoon(c, x, y + 6, t, true);
       if (o.kind === 'take' && g.drawEscapeItem) { g.drawEscapeItem(c, o, x, y, t); continue; }
       if (esc.solved(o.id)) continue;
       // Destello: cuatro puntos que giran (sin destellos, un punto fijo)
@@ -1244,7 +1253,13 @@
     // Hilos sobre las puertas cosidas
     for (const d of Object.values(rm.doors)) {
       const th = escThread(rm, d);
-      if (th && g.drawThread) g.drawThread(c, d, ox, oy, th, t);
+      if (th && g.drawThread) g.drawThread(c, d, rm, ox, oy, th, t);
+    }
+    // La sombra de La Tejedora cruza la pared del fondo (sin destellos, solo se oye)
+    if (escAmb && flashOn && g.drawSpiderShadow) {
+      const k = escAmb.t / escAmb.dur;
+      const x = escAmb.dir > 0 ? -10 + (escAmb.w + 20) * k : escAmb.w + 10 - (escAmb.w + 20) * k;
+      g.drawSpiderShadow(c, x + ox, escAmb.y + oy, t);
     }
     // Hilo de plata en la puerta principal hasta la despedida
     if (rm.id === 'vestibulo' && !esc.flag('despedida')) {

@@ -224,7 +224,7 @@
       // Se abre solo en cuanto la combinación es la buena
       if (this.value() === String(E.codes[this.obj.code])) {
         const res = E.answer(this.obj.id, this.value());
-        if (res.ok) { MD.audio.sfx('door'); resolved(this.obj, res); }
+        if (res.ok) { MD.audio.sfx('unlock'); resolved(this.obj, res); }
       }
     },
     key(a) {
@@ -276,7 +276,7 @@
       const opt = this.options[i];
       if (opt == null) return;
       this.list.push(opt);
-      if (this.piano) MD.audio.sfx(MD.audio.note ? 'note' : 'type', i); else MD.audio.sfx('select');
+      if (this.piano) MD.audio.sfx('note', i); else MD.audio.sfx('select');
       if (!E.prefixOk(this.obj.id, this.list)) {
         this.list = [];
         this.flash = 0.5;
