@@ -150,3 +150,64 @@ test('el modo no toca monedas, engranajes, mejoras, historia ni fantasma (H5)', 
   for (let i = 0; i < 10; i++) { game.setInput({ x: Math.cos(i), y: Math.sin(i) }); game.tick(100); }
   assert.equal(keep(), before);
 });
+
+// ---- E07 · Acto II: espejo, capullo y montaplatos, moviéndose de verdad ----
+const { solve } = require('../tools/check-escape.js');
+function solutionUntil(MD, lastId) {
+  const path = solve(MD.ESCAPE).path;
+  const i = path.findIndex(a => a.obj === lastId);
+  return path.slice(0, i + 1);
+}
+function applyPath(E, MD, path) {
+  for (const a of path) {
+    if (a.door) { E.door(a.door[0], a.door[1]); continue; }
+    const r = E.interact(a.obj);
+    if (r.open) E.answer(a.obj, E.codes[MD.ESCAPE.objects.find(o => o.id === a.obj).code]);
+  }
+}
+function walk(game, x, y, frames = 60) { game.setInput({ x, y }); game.tick(frames); game.setInput({}); game.tick(20); }
+
+test('Acto II: por el espejo al dormitorio, el capullo no deja bajar y el montaplatos lleva a la cocina', () => {
+  const game = createGame({ scenes: true });
+  const { MD } = game;
+  hundred(game);
+  MD.escapeScenes.start(false);
+  MD.sceneKit.go('play');
+  const E = MD.play.escape();
+  applyPath(E, MD, solutionUntil(MD, 'espejo_atico'));
+  assert.equal(E.flag('espejo'), true);
+  // Desván: hacia el oeste, por la escalera del espejo
+  MD.play.debug().warp('desvan');
+  let dbg = MD.play.debug();
+  at(dbg, 2, 4);
+  walk(game, -1, 0);
+  assert.equal(MD.play.debug().run.roomId, 'dormitorio');
+  // Solución del Acto II (sin el montaplatos)
+  applyPath(E, MD, solutionUntil(MD, 'montaplatos').filter(a => !solutionUntil(MD, 'espejo_atico').includes(a)));
+  assert.equal(E.flag('montaplatos'), true);
+  // Galería: el capullo tapa la escalera de servicio (oeste)
+  MD.play.debug().warp('galeria');
+  dbg = MD.play.debug();
+  at(dbg, 2, 4);
+  walk(game, -1, 0);
+  assert.equal(MD.play.debug().run.roomId, 'galeria', 'el capullo no deja bajar');
+  // Montaplatos (fila 1, columna de la M): sube y baja a la cocina
+  const lift = dbg.room.liftCell;
+  at(dbg, lift.c, 2);
+  walk(game, 0, -1, 90);
+  assert.equal(MD.play.debug().run.roomId, 'cocina');
+});
+
+test('el montaplatos sin manivela o sin llave dice qué falta', () => {
+  const game = createGame({ scenes: true });
+  const { MD } = game;
+  hundred(game);
+  MD.escapeScenes.start(false);
+  const E = MD.play.escape();
+  const r = E.interact('montaplatos');
+  assert.match(r.say, /manivela/);
+  assert.equal(E.passage('galeria', 'lift').open, false);
+  assert.equal(E.passage('cocina', 'lift').open, false);
+  assert.equal(E.passage('galeria', 'down').open, false);
+  assert.equal(E.passage('biblioteca', 'up').open, false);
+});

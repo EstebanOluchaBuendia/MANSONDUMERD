@@ -718,6 +718,7 @@
       banner = { text: rm.name.toUpperCase(), t: 1.4, small: true };
     }
     run.visited.add(id);
+    run.arrivedAt = animT;
     updateMusic();
     MD.say(run.mode === 'escape' ? rm.name : `${rm.name}. ${Math.floor(pct(rstate()) * 100)} por ciento limpio.`);
     if (run.mode === 'escape' && escHooks.onRoom) escHooks.onRoom(id);
@@ -883,9 +884,11 @@
     const c = Math.floor(player.x / T), r = Math.floor((player.y - 3) / T);
     const ch = rm.map[r] && rm.map[r][c];
     if (ch >= '1' && ch <= '9' && doorOpen(rm, rm.doors[ch])) { startTransition(rm.doors[ch]); return; }
-    if (ch === 'E' && rm.stairsUp && escPassage(rm, 'up').open) { takeStairs(rm, true); return; }
-    if (ch === 'U' && rm.stairsDown && escPassage(rm, 'down').open) { takeStairs(rm, false); return; }
-    if (ch === 'M' && rm.lift && escPassage(rm, 'lift').open) { takeLift(rm); return; }
+    // Recién llegado por una escalera o el montaplatos: medio segundo antes de poder volver (tecla aún pulsada)
+    const settled = animT - (run.arrivedAt || -9) > 0.5;
+    if (settled && ch === 'E' && rm.stairsUp && escPassage(rm, 'up').open) { takeStairs(rm, true); return; }
+    if (settled && ch === 'U' && rm.stairsDown && escPassage(rm, 'down').open) { takeStairs(rm, false); return; }
+    if (settled && ch === 'M' && rm.lift && escPassage(rm, 'lift').open) { takeLift(rm); return; }
     if (!moving) return;
     // Empujar contra una puerta cosida la corta (si llevas con qué) o dice qué hace falta
     const row = rm.map[Math.floor((player.y - 3 + player.fy * 10) / T)];
