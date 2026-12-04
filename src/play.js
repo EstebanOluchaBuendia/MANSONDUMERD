@@ -1109,8 +1109,10 @@
 
     // Luz: cuarto oscuro en rojo y ático a oscuras (farol + velas)
     if (rm.redLight) g.dither(c, 0, MD.HUD, MD.W, MD.VIEW_H, 0.3, P.wine1);
-    if (rm.floor === 2 && fx.light < 99) {
-      const lights = [{ x: player.x + ox, y: player.y - 8 + oy, r: fx.light * T }];
+    // En La última hebra el farol siempre alumbra al menos 6 casillas: hay que poder ver lo que se busca
+    const lightR = run.mode === 'escape' ? Math.max(fx.light, 6) : fx.light;
+    if (rm.floor === 2 && lightR < 99) {
+      const lights = [{ x: player.x + ox, y: player.y - 8 + oy, r: lightR * T }];
       for (const s of bg.talls) if (s.type === 'L') lights.push({ x: s.x + 8 + ox, y: s.y + oy, r: 40 });
       for (const k of rm.downCells.slice(0, 1)) lights.push({ x: ox + 8, y: k.r * T + 16 + oy, r: 20 });
       g.darkness(c, lights, MD.HUD, MD.VIEW_H);

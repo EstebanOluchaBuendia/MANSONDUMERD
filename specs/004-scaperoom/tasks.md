@@ -7,7 +7,7 @@ Toma la **primera sin marcar**, abre solo su fichero y sigue `AGENTS.md`. Al ter
 - [x] [E03](tasks/E03.md) · Datos de los tres actos y validador · *potente*
 - [x] [E04](tasks/E04.md) · Desbloqueo, guardado y título · *medio*
 - [x] [E05](tasks/E05.md) · Modo `escape` en el juego · *potente*
-- [ ] [E06](tasks/E06.md) · Inventario, candado, secuencia, cuaderno e intro · *medio* · **punto de parada 1** (Acto I jugable)
+- [x] [E06](tasks/E06.md) · Inventario, candado, secuencia, cuaderno e intro · *medio* · **punto de parada 1** (Acto I jugable)
 - [ ] [E07](tasks/E07.md) · Acto II en el juego: espejo, tijeras y montaplatos · *medio*
 - [ ] [E08](tasks/E08.md) · Acto III en el juego y final · *medio*
 - [ ] [E09](tasks/E09.md) · Dibujos, sonido y ambiente · *económico*
