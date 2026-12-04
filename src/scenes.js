@@ -89,6 +89,14 @@
       this.flash = 0;
       this.nextFlash = 3 + Math.random() * 4;
       MD.audio.music('vals');
+      // Aviso de una vez: la partida acaba de llegar al 100 % (o ya lo estaba antes de existir el modo)
+      this.escNew = false;
+      if (MD.state.active() != null && MD.escapeUnlocked(MD.meta) && !MD.meta.escape.seen) {
+        MD.meta.escape.seen = true;
+        MD.state.save();
+        this.escNew = true;
+        MD.say('Nuevo: La última hebra.');
+      }
     },
     // CONTINUAR, CONTRARRELOJ y ESTADÍSTICAS usan la ranura activa (la última abierta)
     items() {
@@ -103,6 +111,10 @@
         list.push({ label: u ? `CUENTA: ${u.username.toUpperCase()}` : 'CUENTA', fn: () => go('account') });
       }
       if (open && MD.meta.won) list.push({ label: 'CONTRARRELOJ', fn: () => startLoop('trial') });
+      // La última hebra (spec 004): solo con el 100 %. Con un intento a medias, un submenú para seguir o empezar
+      if (open && MD.escapeUnlocked(MD.meta) && MD.escapeScenes) {
+        list.push({ label: 'LA ÚLTIMA HEBRA', fn: () => (MD.meta.escapeRun ? go('escMenu') : MD.escapeScenes.start(false)) });
+      }
       if (open && MD.meta.started) list.push({ label: 'ESTADÍSTICAS', fn: () => go('stats', { back: 'title' }) });
       list.push({ label: 'OPCIONES', fn: () => go('options', { back: 'title' }) });
       return list;
@@ -138,12 +150,14 @@
       drawMenu(c, this, y0, MD.W / 2, 12);
       const notice = MD.state.notice();
       if (notice) text(c, notice, MD.W / 2, 60, P.clean, { align: 'center', shadow: P.ink });
+      else if (this.escNew) text(c, 'NUEVO: LA ÚLTIMA HEBRA', MD.W / 2, 60, P.gold3, { align: 'center', shadow: P.ink });
       else if (!MD.state.canSave()) text(c, 'SIN ALMACENAMIENTO: EL PROGRESO NO SE GUARDARÁ', MD.W / 2, 60, P.wine4, { align: 'center', shadow: P.ink });
       else if (MD.state.stale()) text(c, 'OTRA PESTAÑA TIENE LA PARTIDA: ESTA NO GUARDA', MD.W / 2, 60, P.wine4, { align: 'center', shadow: P.ink });
       // Un botón de mando no cuenta como gesto para el navegador: el sonido necesita una tecla o un clic
       else if (!MD.audio.running() && padConnected()) text(c, 'CON MANDO: PULSA UNA TECLA O HAZ CLIC PARA OÍRLO', MD.W / 2, 60, P.ash, { align: 'center', shadow: P.ink });
       drawStatus(c, MD.W - 4, 4);
-      if (MD.meta.won) text(c, '* MANSIÓN LIMPIA *', MD.W - 4, MD.H - 9, P.gold2, { align: 'right' });
+      if (MD.meta.escape && MD.meta.escape.done) text(c, '* HEBRA CORTADA *', MD.W - 4, MD.H - 9, P.clean, { align: 'right' });
+      else if (MD.meta.won) text(c, '* MANSIÓN LIMPIA *', MD.W - 4, MD.H - 9, P.gold2, { align: 'right' });
       text(c, VERSION, 4, MD.H - 9, P.mauve);
     },
   };
@@ -473,7 +487,8 @@
       ];
       rows.forEach(([a, b], i) => { text(c, a, 70, 54 + i * 11, P.bone, { shadow: P.ink }); text(c, b, 250, 54 + i * 11, P.gold3, { align: 'right', shadow: P.ink }); });
       text(c, 'GRACIAS POR JUGAR', MD.W / 2, 128, P.gold2, { align: 'center', shadow: P.ink });
-      text(c, 'NUEVO: CONTRARRELOJ (TÍTULO) Y RELIQUIAS (TIENDA)', MD.W / 2, 142, P.clean, { align: 'center', shadow: P.ink });
+      text(c, 'NUEVO: CONTRARRELOJ (TÍTULO) Y RELIQUIAS (TIENDA)', MD.W / 2, 140, P.clean, { align: 'center', shadow: P.ink });
+      if (this.trueEnding) text(c, 'NUEVO: LA ÚLTIMA HEBRA (TÍTULO)', MD.W / 2, 150, P.gold3, { align: 'center', shadow: P.ink });
       if (Math.floor(t * 2) % 2) text(c, 'ESPACIO: CONTINUAR', MD.W / 2, 162, P.ash, { align: 'center', shadow: P.ink });
     },
   };

@@ -69,7 +69,7 @@ function createGame({ storage = memoryStorage(), files = {}, scenes = false } = 
     clear: noop,
   };
   for (const file of ['src/meta.js', 'src/escape.js', 'src/saves.js', 'src/sync.js', 'src/state.js', 'src/creatures.js', 'src/play.js']) load(file);
-  if (scenes) load('src/scenes.js');
+  if (scenes) { load('src/scenes.js'); load('src/scenes-escape.js'); }
 
   return {
     MD,

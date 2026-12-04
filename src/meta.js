@@ -21,6 +21,9 @@
       maidTools: false,        // Útiles de la doncella encontrados en el ático (spec 003)
       refund: 0,               // monedas devueltas por la doncella (spec 003) que aún no se han avisado
       won: false,              // final alcanzado: desbloquea las reliquias
+      // La última hebra (spec 004): resumen del modo y el intento a medias (null si no hay)
+      escape: { seen: false, runs: 0, done: false, best: null, bestHints: 0, memories: [] },
+      escapeRun: null,
       // playTime en segundos; history: un registro por bucle para las pruebas con jugadores (§8.4)
       stats: { loops: 0, earned: 0, cleaned: 0, kills: 0, roomRecords: {}, playTime: 0, firstClearAt: {}, history: [] },
       trial: null,             // contrarreloj: { best, splits } (el fantasma va en otra clave)
@@ -42,6 +45,46 @@
   // La doncella fantasma se quitó en la spec 003. Sus precios se guardan aquí para devolver lo gastado.
   const OLD_MAID = { base: 250000, growth: 3.5, max: 3 };
   const maidSpent = l => { let sum = 0; for (let k = 0; k < l; k++) sum += MD.cost(OLD_MAID, k); return sum; };
+
+  // ---- La última hebra (spec 004) ----
+  const ESC = () => MD.ESCAPE || { rooms: [], items: {}, memories: {}, objects: [] };
+  function sanitizeEscape(e) {
+    const s = e && typeof e === 'object' ? e : {};
+    const mem = Object.keys(ESC().memories);
+    const best = Number.isFinite(s.best) && s.best > 0 ? s.best : null;
+    return {
+      seen: bool(s.seen, false),
+      runs: int(s.runs, 0, 1e6, 0),
+      done: bool(s.done, false),
+      best,
+      bestHints: best == null ? 0 : int(s.bestHints, 0, 999, 0),
+      memories: list(s.memories, id => mem.includes(id)),
+    };
+  }
+  // El intento a medias: lo que no se entienda se tira (el motor vuelve a empezar)
+  function sanitizeEscapeRun(r) {
+    const D = ESC();
+    if (!r || typeof r !== 'object' || Array.isArray(r) || !Number.isFinite(r.seed) || !D.rooms.includes(r.room)) return null;
+    const objIds = new Set(D.objects.map(o => o.id));
+    const strs = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.length <= 60) : []);
+    const items = strs(r.items).filter(id => id in D.items).slice(0, 8);
+    const hints = {};
+    if (r.hints && typeof r.hints === 'object') for (const [k, v] of Object.entries(r.hints)) if (typeof k === 'string' && Number.isInteger(v)) hints[k] = Math.max(0, Math.min(3, v));
+    return {
+      seed: r.seed >>> 0, room: r.room,
+      x: Number.isFinite(r.x) ? r.x : null, y: Number.isFinite(r.y) ? r.y : null,
+      t: num(r.t, 0, 1e7, 0),
+      flags: [...new Set(strs(r.flags))].slice(0, 300),
+      items, held: typeof r.held === 'string' && items.includes(r.held) ? r.held : null,
+      hints,
+      solved: [...new Set(strs(r.solved).filter(id => objIds.has(id)))],
+      memories: [...new Set(strs(r.memories).filter(id => id in D.memories))],
+      log: strs(r.log).slice(-60),
+      done: false,
+    };
+  }
+  // Se desbloquea con el 100 %: el final verdadero (ganar con las 12 notas). Se calcula, no se guarda.
+  const escapeUnlocked = m => Boolean(m && m.won && Array.isArray(m.lore) && m.lore.length >= MD.NOTE_COUNT);
 
   function sanitizeMeta(saved) {
     const base = freshMeta();
@@ -77,6 +120,8 @@
       maidTools: bool(saved.maidTools, bool(saved.maidFreed, false)), // maidFreed: nombre anterior a la spec 003
       refund: Math.min(MAX, int(saved.refund, 0, MAX, 0) + back),
       won: bool(saved.won, false),
+      escape: sanitizeEscape(saved.escape),
+      escapeRun: sanitizeEscapeRun(saved.escapeRun),
       stats: {
         ...base.stats, ...s,
         loops: int(s.loops, 0, 1e9, 0),
@@ -117,5 +162,6 @@
 
   MD.freshMeta = freshMeta;
   MD.sanitizeMeta = sanitizeMeta;
+  MD.escapeUnlocked = escapeUnlocked;
   MD.summary = summary;
 })();
