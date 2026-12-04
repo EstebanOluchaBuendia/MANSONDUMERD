@@ -8,6 +8,7 @@
     Enter: 'confirm', NumpadEnter: 'confirm',
     Escape: 'back', KeyX: 'back', KeyP: 'pause', KeyR: 'start', KeyG: 'save',
     ShiftLeft: 'dash', ShiftRight: 'dash', KeyK: 'dash', KeyL: 'dash', KeyM: 'map', Tab: 'map',
+    KeyI: 'inventory', KeyC: 'notebook',
   };
   const codes = new Set();
   const touchHeld = new Set();

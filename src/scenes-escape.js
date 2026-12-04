@@ -22,7 +22,7 @@
     else go('play');
   }
 
-  // Lo que play.js avisa al motor: guardar el intento
+  // Lo que play.js avisa: guardar el intento y llegar a la salida
   function playHooks() {
     return {
       onSave() {
@@ -30,7 +30,31 @@
         MD.meta.escapeRun = E.snapshot();
         MD.state.save();
       },
+      onDone: () => finish(),
+      onRoom: () => MD.play.saveProgress(),
     };
+  }
+
+  // Acción en el juego: examinar o usar lo que haya cerca; candados y secuencias abren su pantalla
+  function act() {
+    const r = MD.play.interact();
+    if (r && r.open) go(r.open === 'lock' ? 'escLock' : 'escSeq', { obj: r.obj, res: r });
+  }
+
+  // Fin del intento: solo cambia meta.escape y meta.escapeRun (spec §8, H5)
+  function finish() {
+    if (!E) return;
+    const meta = MD.meta;
+    const score = E.score(), hints = E.hintsUsed();
+    const esc = meta.escape;
+    const record = esc.best == null || score < esc.best;
+    esc.runs++;
+    esc.done = true;
+    if (record) { esc.best = Math.round(score * 10) / 10; esc.bestHints = hints; }
+    esc.memories = [...new Set([...esc.memories, ...E.state.memories])];
+    meta.escapeRun = null;
+    MD.state.save();
+    go('escEnd', { time: E.state.t, score, hints, memories: E.state.memories.size, all: E.state.memories.size >= Object.keys(MD.ESCAPE.memories).length, record });
   }
 
   // ---- Entrada desde el título cuando hay un intento a medias ----
@@ -113,6 +137,8 @@
 
   MD.escapeScenes = {
     start: startEscape,
+    act,
+    finish,
     engine: () => E,
   };
 })();

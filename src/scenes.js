@@ -227,6 +227,15 @@
         if (['confirm', 'action', 'back', 'tap'].includes(a)) MD.play.closeDialog();
         return;
       }
+      // La última hebra: acción examina o usa; esprint e I abren la mochila; C, el cuaderno
+      if (MD.play.mode() === 'escape' && MD.escapeScenes) {
+        if (a === 'action' || a === 'confirm') MD.escapeScenes.act();
+        else if (a === 'dash' || a === 'inventory') go('escInv');
+        else if (a === 'notebook') go('escBook');
+        else if (a === 'pause' || a === 'back') go('pause');
+        else if (a === 'map') MD.play.togglePlan();
+        return;
+      }
       // Durante la cámara lenta de la victoria no se pausa: el final llega en 1,6 s
       if (a === 'pause' || a === 'back') { if (!MD.play.won()) go('pause'); }
       else if (a === 'dash') MD.play.tryDash();
@@ -244,6 +253,16 @@
     enter(d = {}) { this.sel = d.sel || 0; this.msg = ''; MD.play.saveProgress(); },
     items() {
       const trial = MD.play.mode() === 'trial';
+      // La última hebra: no hay bucle que cerrar; salir guarda el intento y se retoma desde el título
+      if (MD.play.mode() === 'escape') {
+        return [
+          { label: 'CONTINUAR', fn: () => go('play') },
+          { label: 'CUADERNO', fn: () => go('escBook', { back: 'pause' }) },
+          { label: 'MOCHILA', fn: () => go('escInv', { back: 'pause' }) },
+          { label: 'OPCIONES', fn: () => go('options', { back: 'pause' }) },
+          { label: 'SALIR AL TÍTULO', fn: () => { MD.play.saveProgress(); go('title'); } },
+        ];
+      }
       return [
         { label: 'CONTINUAR', fn: () => go('play') },
         // Guarda lo cobrado; el bucle en sí no se puede retomar (todo se regenera)
@@ -264,7 +283,7 @@
     render(c) {
       MD.play.render(c, true);
       g.dither(c, 0, 0, MD.W, MD.H, 0.6, P.ink);
-      const withPlan = lv('plano') > 0;
+      const withPlan = lv('plano') > 0 || MD.play.mode() === 'escape';
       const cx = withPlan ? 248 : MD.W / 2;
       g.box(c, cx - 70, 30, 140, 126);
       text(c, 'PAUSA', cx, 38, P.gold2, { align: 'center', scale: 2 });
@@ -850,7 +869,7 @@
   // Pestaña oculta o ventana sin foco: pausa (salvo en la cámara lenta de la victoria) y guarda
   function onHide() {
     if (current === 'play' && !MD.play.won()) go('pause');
-    if (current === 'play' || current === 'pause') MD.play.saveProgress();
+    if (current === 'play' || current === 'pause' || (MD.play.mode() === 'escape' && current.startsWith('esc') && current !== 'escEnd')) MD.play.saveProgress();
     else MD.state.save();
   }
 

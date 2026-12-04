@@ -154,7 +154,7 @@
     const s = MD.ESCAPE && MD.ESCAPE.start.room === startId ? MD.ESCAPE.start : null;
     const cx = s ? s.c * T + 8 : Math.floor(rm.w / 2) * T + 8, cy = s ? s.r * T + 12 : Math.floor(rm.h / 2) * T + 12;
     player = { x: Number.isFinite(st.x) ? st.x : cx, y: Number.isFinite(st.y) ? st.y : cy, fx: 0, fy: 1, inv: 0, slow: 0, flash: 0 };
-    helpers = []; particles = []; floaters = []; timers = []; webs = [];
+    helpers = []; particles = []; floaters = []; timers = []; webs = []; dialogQueue = [];
     banner = { text: rm.name.toUpperCase(), t: 2, small: true };
     message = null; dialog = null; transition = null; dash = null; pending = null;
     shake = 0; lastTick = -1; saveT = 0; lockMsgT = 0; scrubbing = false; moving = false; showPlan = false;
@@ -162,6 +162,55 @@
     g.resetStains();
     MD.audio.tempo(1);
     MD.audio.music(SONGS[rm.floor]);
+  }
+
+  // ---- Objetos del modo escape ----
+  const ESC_REACH = 20; // px desde el cuerpo del personaje hasta el centro de la celda del objeto
+  function escNearest() {
+    if (!esc || !esc.at) return null;
+    let best = null, bd = ESC_REACH;
+    for (const o of esc.at(run.roomId)) {
+      const d = Math.hypot(player.x - (o.c * T + 8), player.y - 6 - (o.r * T + 8));
+      if (d <= bd) { bd = d; best = o; }
+    }
+    return best;
+  }
+  let dialogQueue = [];
+  function showDialog(d) { if (dialog) dialogQueue.push(d); else dialog = d; }
+
+  // Acción junto a un objeto: el motor decide. Devuelve lo que pasó (o null si no hay nada cerca).
+  // Si es un candado o una secuencia, devuelve { open } y la escena abre su pantalla.
+  function interact() {
+    if (!escaping() || dialog || transition) return null;
+    const o = escNearest();
+    if (!o) return null;
+    const res = esc.interact(o.id);
+    if (res.open) return { ...res, obj: o };
+    afterEscape(o, res);
+    return { ...res, obj: o };
+  }
+
+  // Tras interactuar o responder un candado: texto, objetos ganados, memorias y guardado
+  function afterEscape(o, res) {
+    const D = MD.ESCAPE;
+    if (res.say) {
+      showDialog({ title: (o.name || '').toUpperCase(), text: res.say });
+      MD.say(res.say);
+    }
+    for (const id of res.gained || []) {
+      floaters.push({ x: player.x, y: player.y - 24, text: `+ ${D.items[id].name.toUpperCase()}`, color: P.gold3, t: 1.6 });
+      MD.audio.sfx('gear');
+    }
+    if (res.wrong) MD.audio.sfx('deny');
+    if (res.memory) {
+      const m = D.memories[res.memory];
+      showDialog({ title: `MEMORIA DE SEDA · ${m.title.toUpperCase()}`, text: m.text, note: true });
+      MD.audio.sfx('paper');
+    }
+    if (res.done) {
+      timers.push({ t: 0.2, fn: () => { if (escHooks.onDone) escHooks.onDone(); } });
+    }
+    if (res.gained || res.memory || res.used || res.ok || res.done) saveProgress();
   }
 
   // Hilo de una puerta en modo escape (null = se puede pasar)
@@ -727,7 +776,7 @@
   }
 
   function togglePlan() {
-    if (!lv('plano')) {
+    if (run && run.mode !== 'escape' && !lv('plano')) {
       message = { text: MD.meta.floorsDone.includes(0) ? 'EL PLANO DE LA MANSIÓN ESTÁ EN LA TIENDA (MOVILIDAD)' : 'TODAVÍA NO TIENES EL PLANO DE LA MANSIÓN', t: 2.5 };
       return;
     }
@@ -792,6 +841,7 @@
     animT += rawDt;
     const dt = Math.min(rawDt, 0.1);
     if (esc && esc.tick) esc.tick(dt); // leer también cuenta: es parte de resolver
+    if (esc && esc.flag && esc.flag('reloj')) run.time -= dt; // el gran reloj vuelve a andar
     if (dialog) return;
     if (transition) updateTransition(dt);
     else controlEscape(dt);
@@ -996,6 +1046,7 @@
     const open = !!run.floorOpen[rm.floor], found = meta.stairsFound.includes(rm.floor);
     rm.map[1].split('').forEach((ch, col) => {
       if (ch === 'R') g.drawGrandClock(c, col * T + ox, T + oy, 86400 - run.time, t);
+      if (ch === 'R' && escaping() && !esc.flag('reloj') && g.drawStoppedHand) g.drawStoppedHand(c, col * T + ox, T + oy);
       if (ch === 'E' && !rm.mirror) g.drawShelfSecret(c, col * T + ox, T + oy, open, t, found);
     });
     if (rm.mirror && rm.secret) g.drawMirror(c, rm.secret.c * T + ox, T + oy, open, t);
@@ -1017,6 +1068,7 @@
     const note = run.mode !== 'normal' ? null : rm.note || (rm.noteAfterBoss && run.bossDead ? rm.noteAfterBoss : null);
     if (note && !meta.lore.includes(note.id)) g.drawNote(c, note.c * T + 8 + ox, note.r * T + 8 + oy, t);
     for (const d of rs.decor) if (d.kind === 'trap') g.drawTrap(c, d.x + ox, d.y + oy, true);
+    if (escaping()) drawEscapeWorld(c, rm, ox, oy, t, frozen);
 
     // Corriente de aire hacia la escalera la primera vez
     if (open && rm.secret && !found) {
@@ -1103,7 +1155,9 @@
     }
 
     let hint = null;
+    const near = escaping() && !frozen && !dialog ? escNearest() : null;
     if (message) hint = message.text;
+    else if (escaping()) hint = near ? `ESPACIO: ${(near.name || '').toUpperCase()}` : null;
     else if (meta.stats.loops === 1 && !run.firstClean) hint = 'MANTÉN ESPACIO (O A) PARA FREGAR';
     else if (meta.stats.loops === 1 && run.roomId === 'vestibulo' && !rs.complete) hint = 'LIMPIA EL 100 % PARA ABRIR LAS PUERTAS';
     else if (rm.floor >= 1 && alive(rm.id) && !meta.stats.firstFight) hint = 'FRIEGA A LOS BICHOS PARA ECHARLOS: CADA MORDISCO TE QUITA SEGUNDOS';
@@ -1166,7 +1220,60 @@
     font.draw(c, MD.FLOOR_NAMES[floor], x + 2, y + h - 8, P.mauve);
   }
 
+  // ---- Modo escape: objetos, hilos y HUD ----
+  function drawEscapeWorld(c, rm, ox, oy, t, frozen) {
+    const flashOn = MD.meta.settings.shake !== false;
+    for (const o of esc.at(rm.id)) {
+      const x = o.c * T + 8 + ox, y = o.r * T + 8 + oy;
+      if (o.kind === 'take' && g.drawEscapeItem) { g.drawEscapeItem(c, o, x, y, t); continue; }
+      if (esc.solved(o.id)) continue;
+      // Destello: cuatro puntos que giran (sin destellos, un punto fijo)
+      if (flashOn && !frozen) {
+        const a = t * 2.4 + o.c;
+        for (let k = 0; k < 4; k++) {
+          const ang = a + (k * Math.PI) / 2;
+          g.R(c, Math.round(x + Math.cos(ang) * 6), Math.round(y + Math.sin(ang) * 4), 1, 1, k % 2 ? P.gold3 : P.paper);
+        }
+      } else g.R(c, x, y, 2, 2, P.gold2);
+    }
+    // Hilos sobre las puertas cosidas
+    for (const d of Object.values(rm.doors)) {
+      const th = escThread(rm, d);
+      if (th && g.drawThread) g.drawThread(c, d, ox, oy, th, t);
+    }
+    // Hilo de plata en la puerta principal hasta la despedida
+    if (rm.id === 'vestibulo' && !esc.flag('despedida')) {
+      for (let k = 0; k < 4; k++) g.line(c, 9 * T + ox + 2, 9 * T + oy + 3 + k * 3, 11 * T + ox - 2, 9 * T + oy + 1 + ((k * 5) % 11), k % 2 ? P.paper : P.bone);
+    }
+  }
+
+  function renderEscapeHud(c, rm) {
+    g.R(c, 0, 0, MD.W, MD.HUD, P.ink);
+    g.R(c, 0, MD.HUD - 1, MD.W, 1, P.dusk);
+    const s = esc.state;
+    const e = Math.floor(s.t);
+    const clock = `${Math.floor(e / 3600)}:${String(Math.floor(e / 60) % 60).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`;
+    font.draw(c, clock, 4, 4, P.clean, { scale: 2, shadow: P.ink });
+    const hints = esc.hintsUsed ? esc.hintsUsed() : 0;
+    if (hints) font.draw(c, `+${hints * 2} MIN`, 104, 11, P.wine4);
+    let name = rm.name;
+    if (name.length > 17) name = name.replace('Cuarto de los ', '').replace('Cuarto de las ', '').replace('Cuarto del ', '').replace('Cuarto de ', '').replace(' de retratos', '').replace('Sala de ', '');
+    font.draw(c, name.slice(0, 17), 104, 3, P.bone);
+    // Mochila: 8 huecos arriba a la derecha (el elegido, recuadrado en dorado)
+    const items = s.items;
+    for (let i = 0; i < MD.ESCAPE_LIMITS.MAX_ITEMS; i++) {
+      const x = 212 + i * 13, y = 2;
+      g.R(c, x, y, 12, 12, P.shadow);
+      const id = items[i];
+      if (!id) continue;
+      if (g.drawItemIcon) g.drawItemIcon(c, id, x + 2, y + 2);
+      else font.draw(c, MD.ESCAPE.items[id].name[0].toUpperCase(), x + 3, y + 3, P.gold3);
+      if (s.held === id) { g.R(c, x, y, 12, 1, P.gold2); g.R(c, x, y + 11, 12, 1, P.gold2); g.R(c, x, y, 1, 12, P.gold2); g.R(c, x + 11, y, 1, 12, P.gold2); }
+    }
+  }
+
   function renderHud(c, rm, rs, left) {
+    if (escaping()) { renderEscapeHud(c, rm); return; }
     const meta = MD.meta;
     g.R(c, 0, 0, MD.W, MD.HUD, P.ink);
     g.R(c, 0, MD.HUD - 1, MD.W, 1, P.dusk);
@@ -1221,7 +1328,11 @@
   }
 
   function saveProgress() {
-    if (run && run.mode === 'escape') { if (escHooks.onSave) escHooks.onSave(); return; }
+    if (run && run.mode === 'escape') {
+      if (esc && esc.setPos) esc.setPos(run.roomId, player.x, player.y);
+      if (escHooks.onSave) escHooks.onSave();
+      return;
+    }
     if (run && run.mode === 'normal' && MD.meta.inRun) MD.meta.runSnap = snapshot();
     MD.state.save();
   }
@@ -1289,7 +1400,13 @@
     won: () => Boolean(run && run.won),
     autoNote: () => (run ? run.autoNote : null),
     hasDialog: () => Boolean(dialog),
-    closeDialog: () => { dialog = null; MD.audio.sfx('select'); },
+    closeDialog: () => { dialog = dialogQueue.shift() || null; MD.audio.sfx('select'); },
+    // Modo escape (spec 004)
+    interact,
+    escapeResult: (o, res) => afterEscape(o, res),
+    escape: () => (escaping() ? esc : null),
+    escNearest: () => (escaping() ? escNearest() : null),
+    showDialog,
     floor: () => (run ? room().floor : 0),
     mode: () => (run ? run.mode : 'normal'),
     rooms: ROOMS,
