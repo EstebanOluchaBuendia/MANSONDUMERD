@@ -53,7 +53,8 @@
     if (record) { esc.best = Math.round(score * 10) / 10; esc.bestHints = hints; }
     esc.memories = [...new Set([...esc.memories, ...E.state.memories])];
     meta.escapeRun = null;
-    MD.state.save();
+    // saveNow y no save: se llega aquí desde el juego, donde el guardado automático no sube a la nube
+    MD.state.saveNow();
     go('escEnd', { time: E.state.t, score, hints, memories: E.state.memories.size, all: E.state.memories.size >= Object.keys(MD.ESCAPE.memories).length, record });
   }
 
